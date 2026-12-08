@@ -8,7 +8,7 @@ import config
 from data.signup_store import load_signups
 from services.bot.command_sync_service import build_command_sync_plan
 from services.guild.guild_settings_service import sync_guild_identity
-from services.panels.panel_registry import PERMANENT_PANELS
+from services.panels.panel_registry import get_permanent_panels
 from services.panels.permanent_panel_service import ensure_permanent_panel
 from views.signup.comp.comp_message_view import CompMessageView
 from views.signup_views import SignupView
@@ -62,7 +62,7 @@ def _register_persistent_views() -> None:
 
 async def _ensure_permanent_panels() -> None:
     for guild in bot.guilds:
-        for panel in PERMANENT_PANELS:
+        for panel in get_permanent_panels(guild.id):
             try:
                 _, message = await ensure_permanent_panel(bot, guild, panel)
                 print(f"[{panel.label}] {guild.name}: {message}")

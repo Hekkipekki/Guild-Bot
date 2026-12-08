@@ -12,7 +12,7 @@ from services.guild.raid_team_service import (
 from utils.embed_theme import build_panel_embed
 from utils.panel_helpers import send_panel_error
 from utils.ui_timing import SETUP_PANEL_IDLE_SECONDS
-from views.guild_admin.guild_admin_manage_views import BackToSetupButton
+from views.guild_admin.guild_admin_manage_views import BackToSetupButton, show_scheduling_settings
 from views.guild_admin.setup_panel import edit_setup_panel, show_setup_modal
 from views.raid_team_picker import RaidTeamPicker, raid_team_options
 
@@ -125,6 +125,10 @@ class RaidTeamDetailView(discord.ui.View):
     @discord.ui.button(label="Back to Teams", row=0)
     async def back(self, interaction: discord.Interaction, _button: discord.ui.Button):
         await open_raid_teams(interaction)
+
+    @discord.ui.button(label="Scheduling", row=1)
+    async def scheduling(self, interaction: discord.Interaction, _button: discord.ui.Button):
+        await show_scheduling_settings(interaction, self.team_id)
 
 
 class RaidTeamLeaderView(discord.ui.View):

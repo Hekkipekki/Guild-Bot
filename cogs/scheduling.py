@@ -7,13 +7,7 @@ import discord
 from discord.ext import commands, tasks
 
 from services.scheduling.scheduling_panel_service import ensure_scheduling_panel_for_guild
-from services.scheduling.scheduling_service import (
-    create_scheduling_panel,
-    set_panel_message_id,
-    build_scheduling_embed,
-)
-
-from views.scheduling.scheduling_message_view import SchedulingMessageView
+from services.guild.guild_settings_service import set_scheduling_channel_id
 
 
 SWEDEN_TZ = ZoneInfo("Europe/Stockholm")
@@ -41,17 +35,10 @@ class SchedulingCommands(commands.Cog):
         except Exception:
             pass
 
-        panel_id = create_scheduling_panel(
-            ctx.guild.id,
-            ctx.channel.id,
-        )
-
-        msg = await ctx.send(
-            embed=build_scheduling_embed(ctx.guild.id, panel_id),
-            view=SchedulingMessageView(panel_id),
-        )
-
-        set_panel_message_id(ctx.guild.id, panel_id, msg.id)
+        set_scheduling_channel_id(ctx.guild.id, ctx.channel.id)
+        ok, message = await ensure_scheduling_panel_for_guild(self.bot, ctx.guild)
+        if not ok:
+            await ctx.send(message)
 
     @tasks.loop(time=SCHEDULING_REFRESH_TIME)
     async def daily_scheduling_refresh(self):

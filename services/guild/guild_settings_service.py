@@ -4,6 +4,7 @@ from data.guild_settings_store import (
     update_guild_settings,
     ensure_guild_settings,
 )
+from services.guild.raid_team_service import DEFAULT_RAID_TEAM_ID
 
 
 VALID_SIGNUP_THEMES = {
@@ -129,16 +130,38 @@ def _raid_weekdays_by_type(settings: dict) -> dict[str, list[int]]:
     return {raid_type: _normalize_weekdays(saved.get(raid_type)) for raid_type in RAID_TYPES}
 
 
-def get_raid_weekdays_by_type(guild_id: int | str) -> dict[str, list[int]]:
-    return _raid_weekdays_by_type(get_guild_settings(guild_id))
+def _team_schedule(settings: dict, team_id: str) -> dict:
+    schedules = settings.get("team_schedules") or {}
+    return schedules.get(team_id, {})
 
 
-def set_raid_weekdays(guild_id: int, raid_type: str, weekdays: list[int]) -> bool:
+def get_raid_weekdays_by_type(
+    guild_id: int | str, team_id: str = DEFAULT_RAID_TEAM_ID,
+) -> dict[str, list[int]]:
+    settings = get_guild_settings(guild_id)
+    if team_id == DEFAULT_RAID_TEAM_ID:
+        return _raid_weekdays_by_type(settings)
+    return _raid_weekdays_by_type(_team_schedule(settings, team_id))
+
+
+def _update_team_schedule(guild_id: int, team_id: str, **updates) -> None:
+    settings = get_guild_settings(guild_id)
+    schedules = dict(settings.get("team_schedules") or {})
+    schedules[team_id] = {**_team_schedule(settings, team_id), **updates}
+    update_guild_settings(guild_id, {"team_schedules": schedules})
+
+
+def set_raid_weekdays(
+    guild_id: int, raid_type: str, weekdays: list[int], team_id: str = DEFAULT_RAID_TEAM_ID,
+) -> bool:
     if raid_type not in RAID_TYPES:
         return False
-    by_type = _raid_weekdays_by_type(get_guild_settings(guild_id))
+    by_type = get_raid_weekdays_by_type(guild_id, team_id)
     by_type[raid_type] = _normalize_weekdays(weekdays)
-    update_guild_settings(guild_id, {"raid_weekdays_by_type": by_type})
+    if team_id == DEFAULT_RAID_TEAM_ID:
+        update_guild_settings(guild_id, {"raid_weekdays_by_type": by_type})
+    else:
+        _update_team_schedule(guild_id, team_id, raid_weekdays_by_type=by_type)
     return True
 
 
@@ -171,6 +194,22 @@ def get_scheduling_channel_id(guild_id: int) -> int | None:
 
 def set_scheduling_channel_id(guild_id: int, channel_id: int | None) -> None:
     update_guild_settings(guild_id, {"scheduling_channel_id": channel_id})
+
+
+def get_team_scheduling_channel_override(guild_id: int, team_id: str) -> int | None:
+    override = _team_schedule(get_guild_settings(guild_id), team_id).get("channel_id")
+    try:
+        return int(override) if override else None
+    except (TypeError, ValueError):
+        return None
+
+
+def get_team_scheduling_channel_id(guild_id: int, team_id: str) -> int | None:
+    return get_team_scheduling_channel_override(guild_id, team_id) or get_scheduling_channel_id(guild_id)
+
+
+def set_team_scheduling_channel_id(guild_id: int, team_id: str, channel_id: int | None) -> None:
+    _update_team_schedule(guild_id, team_id, channel_id=channel_id)
 
 
 def get_scheduling_message_id(guild_id: int) -> int | None:

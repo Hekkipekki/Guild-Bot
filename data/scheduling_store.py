@@ -2,8 +2,15 @@ from __future__ import annotations
 
 from typing import Any
 from data.guild_data import ensure_guild_files, get_guild_file, read_json, write_json
+from services.guild.raid_team_service import DEFAULT_RAID_TEAM_ID, OPEN_RAID_TEAM_ID
 
 DATA_FILE_NAME = "scheduling.json"
+
+
+def scheduling_panel_id(guild_id: int | str, team_id: str | None = None) -> str:
+    if not team_id or team_id in (DEFAULT_RAID_TEAM_ID, OPEN_RAID_TEAM_ID):
+        return str(guild_id)
+    return f"{guild_id}:{team_id}"
 
 
 def _path(guild_id: int | str):

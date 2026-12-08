@@ -5,9 +5,12 @@ from datetime import date, timedelta
 import discord
 
 from constants.raid_types import RAID_TYPES
-from data.scheduling_store import get_panel, get_panel_absences, load_scheduling, save_scheduling
+from data.scheduling_store import (
+    get_panel, get_panel_absences, load_scheduling, save_scheduling, scheduling_panel_id,
+)
 from logic.embed.raid_embed_limits import fit_raid_embed_fields
 from services.guild.guild_settings_service import get_raid_weekdays_by_type
+from services.guild.raid_team_service import DEFAULT_RAID_TEAM_ID, get_raid_teams
 
 
 WEEKDAY_LABELS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -27,8 +30,10 @@ def get_raid_dates_ahead(
     raid_type: str,
     weeks: int = 4,
     min_days_ahead: int = 7,
+    *,
+    team_id: str = DEFAULT_RAID_TEAM_ID,
 ) -> list[date]:
-    weekdays = get_raid_weekdays_by_type(guild_id).get(raid_type, [])
+    weekdays = get_raid_weekdays_by_type(guild_id, team_id).get(raid_type, [])
     return _dates_for_weekdays(weekdays, weeks, min_days_ahead)
 
 
@@ -40,6 +45,7 @@ def build_absence_options(
 ) -> list[discord.SelectOption]:
     panel = get_panel(load_scheduling(guild_id), panel_id) or {}
     absences = get_panel_absences(panel, raid_type)
+    team_id = panel.get("raid_team_id", DEFAULT_RAID_TEAM_ID)
 
     return [
         discord.SelectOption(
@@ -47,15 +53,19 @@ def build_absence_options(
             value=raid_date.isoformat(),
             default=str(user_id) in absences.get(raid_date.isoformat(), {}),
         )
-        for raid_date in get_raid_dates_ahead(guild_id, raid_type)
+        for raid_date in get_raid_dates_ahead(guild_id, raid_type, team_id=team_id)
     ]
 
 
-def create_scheduling_panel(guild_id: int | str, channel_id: int | str) -> str:
+def create_scheduling_panel(
+    guild_id: int | str, channel_id: int | str, team_id: str = DEFAULT_RAID_TEAM_ID,
+) -> str:
     data = load_scheduling(guild_id)
-    panel_id = str(guild_id)
+    panel_id = scheduling_panel_id(guild_id, team_id)
     panel = data.setdefault("panels", {}).setdefault(panel_id, {})
-    panel.update(guild_id=str(guild_id), channel_id=str(channel_id))
+    if panel.get("channel_id") != str(channel_id):
+        panel["message_id"] = None
+    panel.update(guild_id=str(guild_id), channel_id=str(channel_id), raid_team_id=team_id)
     panel.setdefault("message_id", None)
     panel.setdefault("absences", {})
     panel.setdefault("raid_absences", {})
@@ -63,12 +73,12 @@ def create_scheduling_panel(guild_id: int | str, channel_id: int | str) -> str:
     return panel_id
 
 
-def set_panel_message_id(guild_id: int | str, panel_id: str, message_id: int | str) -> None:
+def set_panel_message_id(guild_id: int | str, panel_id: str, message_id: int | str | None) -> None:
     data = load_scheduling(guild_id)
     panel = get_panel(data, panel_id)
     if not panel:
         return
-    panel["message_id"] = str(message_id)
+    panel["message_id"] = str(message_id) if message_id is not None else None
     save_scheduling(guild_id, data)
 
 
@@ -87,7 +97,10 @@ def add_absence(
     if not panel or raid_type not in RAID_TYPES:
         return False
 
-    visible_dates = {day.isoformat() for day in get_raid_dates_ahead(guild_id, raid_type)}
+    team_id = panel.get("raid_team_id", DEFAULT_RAID_TEAM_ID)
+    visible_dates = {
+        day.isoformat() for day in get_raid_dates_ahead(guild_id, raid_type, team_id=team_id)
+    }
     if not dates or not set(dates) <= visible_dates:
         return False
 
@@ -146,9 +159,12 @@ def _date_line(raid_date: date, absences: dict) -> str:
 
 def build_scheduling_embed(guild_id: int | str, panel_id: str) -> discord.Embed:
     panel = get_panel(load_scheduling(guild_id), panel_id) or {}
-    by_type = get_raid_weekdays_by_type(guild_id)
+    team_id = panel.get("raid_team_id", DEFAULT_RAID_TEAM_ID)
+    by_type = get_raid_weekdays_by_type(guild_id, team_id)
+    team = get_raid_teams(int(guild_id)).get(team_id, {})
+    team_name = team.get("name", "Default Raid Team")
     embed = discord.Embed(
-        title="Raid Scheduling",
+        title=f"Raid Scheduling · {team_name}",
         description=(
             "Click **Absent**, choose a raid, and select the dates you will miss. "
             "Click **Confirm Dates**, enter a reason, and submit."

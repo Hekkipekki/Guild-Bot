@@ -4,7 +4,7 @@ import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from data.scheduling_store import get_absent_players, get_panel, load_scheduling
+from data.scheduling_store import get_absent_players, get_panel, load_scheduling, scheduling_panel_id
 
 
 SWEDEN_TZ = ZoneInfo("Europe/Stockholm")
@@ -23,9 +23,10 @@ def get_scheduled_absences_for_date(
     guild_id: int | str,
     date_iso: str,
     raid_type: str | None = None,
+    team_id: str | None = None,
 ) -> dict[str, dict]:
     data = load_scheduling(guild_id)
-    panel = get_panel(data, str(guild_id))
+    panel = get_panel(data, scheduling_panel_id(guild_id, team_id))
 
     if not panel:
         return {}
@@ -72,6 +73,7 @@ def apply_scheduled_absences_to_signup(signup: dict) -> int:
         guild_id,
         raid_date,
         signup.get("raid_type"),
+        signup.get("raid_team_id"),
     )
 
     if not scheduled_absences:

@@ -3,23 +3,35 @@ from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, PropertyMock, patch
+from unittest.mock import AsyncMock, Mock, PropertyMock, patch
 from zoneinfo import ZoneInfo
 
 import discord
 
 from constants.raid_types import RAID_TYPES
 from data.scheduling_store import get_panel, load_scheduling, save_scheduling
-from services.guild.guild_settings_service import get_raid_weekdays_by_type, set_raid_weekdays
+from services.guild.guild_settings_service import (
+    get_raid_weekdays_by_type,
+    get_team_scheduling_channel_id,
+    set_raid_weekdays,
+    set_scheduling_channel_id,
+    set_team_scheduling_channel_id,
+)
+from services.guild.raid_team_service import DEFAULT_RAID_TEAM_ID, save_raid_team_name
 from services.scheduling.scheduling_absence_service import remove_user_absences
 from services.scheduling.scheduling_service import (
     add_absence,
     build_scheduling_embed,
     create_scheduling_panel,
     get_raid_dates_ahead,
+    set_panel_message_id,
 )
+from services.scheduling.scheduling_panel_service import ensure_scheduling_panel_for_team, get_team_scheduling_panels
 from services.scheduling.scheduling_signup_sync_service import apply_scheduled_absences_to_signup
-from views.guild_admin.guild_admin_manage_views import RaidWeekdaysManageView, SchedulingChannelManageView
+from views.guild_admin.guild_admin_manage_views import (
+    RaidWeekdaysManageView, RaidWeekdaysTypeSelect, SchedulingChannelManageView,
+)
+from views.guild_admin.raid_team_views import RaidTeamDetailView
 from views.scheduling.scheduling_message_view import AbsenceDateSelect, AbsenceView, SchedulingReasonModal
 
 
@@ -69,7 +81,7 @@ class RaidSchedulingTests(unittest.TestCase):
             "start_ts": int(datetime(
                 raid_date.year, raid_date.month, raid_date.day, 19, tzinfo=ZoneInfo("Europe/Stockholm"),
             ).timestamp()),
-            "raid_team_id": "alpha",
+            "raid_team_id": DEFAULT_RAID_TEAM_ID,
             "expected_players": ["11", "22"],
         }
         hyjal = {**base_signup, "raid_type": HYJAL}
@@ -87,6 +99,43 @@ class RaidSchedulingTests(unittest.TestCase):
         self.assertNotIn("Onyxia player", fields["Hyjal Summit"])
         self.assertIn("Onyxia player", fields[RAID_TYPES[ONYXIA][0]])
         self.assertIn("Legacy", fields["Existing absences for all raids"])
+
+    def test_teams_have_separate_weekdays_channels_and_absences_for_the_same_raid(self):
+        first = save_raid_team_name(GUILD_ID, "Thursday Team")
+        second = save_raid_team_name(GUILD_ID, "Weekend Team")
+        set_scheduling_channel_id(GUILD_ID, 456)
+        set_team_scheduling_channel_id(GUILD_ID, first, 789)
+        set_raid_weekdays(GUILD_ID, HYJAL, [3], first)
+        set_raid_weekdays(GUILD_ID, HYJAL, [3, 6], second)
+
+        self.assertEqual(get_team_scheduling_channel_id(GUILD_ID, first), 789)
+        self.assertEqual(get_team_scheduling_channel_id(GUILD_ID, second), 456)
+        self.assertEqual({day.weekday() for day in get_raid_dates_ahead(GUILD_ID, HYJAL, team_id=first)}, {3})
+        self.assertEqual({day.weekday() for day in get_raid_dates_ahead(GUILD_ID, HYJAL, team_id=second)}, {3, 6})
+        self.assertEqual(len(get_team_scheduling_panels(GUILD_ID)), 2)
+
+        first_panel = create_scheduling_panel(GUILD_ID, 789, first)
+        second_panel = create_scheduling_panel(GUILD_ID, 456, second)
+        raid_date = get_raid_dates_ahead(GUILD_ID, HYJAL, team_id=first)[0]
+        self.assertTrue(add_absence(
+            GUILD_ID, first_panel, raid_type=HYJAL, user_id=22,
+            display_name="Raider", dates=[raid_date.isoformat()], reason="Work",
+        ))
+
+        base_signup = {
+            "guild_id": GUILD_ID,
+            "start_ts": int(datetime.combine(
+                raid_date, datetime.min.time(), tzinfo=ZoneInfo("Europe/Stockholm"),
+            ).timestamp()),
+            "raid_type": HYJAL,
+            "expected_players": ["22"],
+        }
+        self.assertEqual(apply_scheduled_absences_to_signup({**base_signup, "raid_team_id": first}), 1)
+        self.assertEqual(apply_scheduled_absences_to_signup({**base_signup, "raid_team_id": second}), 0)
+        self.assertNotIn("Work", str(build_scheduling_embed(GUILD_ID, second_panel).to_dict()))
+
+        set_team_scheduling_channel_id(GUILD_ID, first, None)
+        self.assertEqual(get_team_scheduling_channel_id(GUILD_ID, first), 456)
 
 
 class RaidSchedulingViewTests(unittest.IsolatedAsyncioTestCase):
@@ -113,8 +162,9 @@ class RaidSchedulingViewTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_setup_selects_raid_then_weekdays_and_empty_calendar_still_opens(self):
         setup = SchedulingChannelManageView()
-        raid_select = setup.children[1]
+        raid_select = next(item for item in setup.children if isinstance(item, RaidWeekdaysTypeSelect))
         self.assertEqual({option.value for option in raid_select.options}, {"barrow_deeps", HYJAL, ONYXIA})
+        self.assertIn("Scheduling", [item.label for item in RaidTeamDetailView("team", "Team").children])
         with patch("views.guild_admin.guild_admin_manage_views.get_raid_weekdays_by_type",
                    return_value={HYJAL: [2], ONYXIA: [6]}):
             weekdays = RaidWeekdaysManageView(GUILD_ID, HYJAL)
@@ -124,3 +174,25 @@ class RaidSchedulingViewTests(unittest.IsolatedAsyncioTestCase):
             empty = AbsenceView(str(GUILD_ID), GUILD_ID, 22, ONYXIA)
         self.assertIn("No dates are available", empty.prompt)
         self.assertTrue(all(hasattr(item, "label") for item in empty.children))
+
+    async def test_moving_a_team_panel_retires_its_old_message(self):
+        directory = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch("data.guild_data.GUILDS_ROOT", Path(directory)))
+        team = save_raid_team_name(GUILD_ID, "Thursday Team")
+        panel_id = create_scheduling_panel(GUILD_ID, 789, team)
+        set_panel_message_id(GUILD_ID, panel_id, 111)
+        set_team_scheduling_channel_id(GUILD_ID, team, 456)
+
+        old_message = SimpleNamespace(edit=AsyncMock())
+        old_channel = SimpleNamespace(id=789, fetch_message=AsyncMock(return_value=old_message))
+        new_channel = SimpleNamespace(
+            id=456, fetch_message=AsyncMock(), send=AsyncMock(return_value=SimpleNamespace(id=222)),
+        )
+        guild = SimpleNamespace(id=GUILD_ID, get_channel=Mock(side_effect={789: old_channel, 456: new_channel}.get))
+
+        ok, message = await ensure_scheduling_panel_for_team(None, guild, team)
+        self.assertTrue(ok, message)
+        old_message.edit.assert_awaited_once()
+        self.assertIsNone(old_message.edit.call_args.kwargs["embed"])
+        new_channel.send.assert_awaited_once()
+        self.assertEqual(get_panel(load_scheduling(GUILD_ID), panel_id)["message_id"], "222")

@@ -23,6 +23,13 @@ def _raid_name(raid_type: str | None) -> str:
     return RAID_TYPES[raid_type][0] if raid_type is not None else "Existing absences for all raids"
 
 
+def _is_current_panel(interaction: discord.Interaction, panel_id: str) -> bool:
+    if interaction.guild_id is None or interaction.message is None:
+        return False
+    panel = get_panel(load_scheduling(interaction.guild_id), panel_id) or {}
+    return str(panel.get("message_id")) == str(interaction.message.id)
+
+
 class SchedulingReasonModal(discord.ui.Modal, title="Absence reason"):
     reason = discord.ui.TextInput(
         label="Reason",
@@ -216,8 +223,8 @@ class AbsentButton(discord.ui.Button):
         self.panel_id = panel_id
 
     async def callback(self, interaction: discord.Interaction):
-        if interaction.guild_id is None:
-            await send_panel_error(interaction, "Guild not found.")
+        if not _is_current_panel(interaction, self.panel_id):
+            await send_panel_error(interaction, "Use your team's current Scheduling panel.")
             return
 
         await interaction.response.send_message(
@@ -242,6 +249,10 @@ class SchedulingControlButton(discord.ui.Button):
                 interaction,
                 "You do not have access to scheduling control.",
             )
+            return
+
+        if not _is_current_panel(interaction, self.panel_id):
+            await send_panel_error(interaction, "Use your team's current Scheduling panel.")
             return
 
         await interaction.response.send_message(

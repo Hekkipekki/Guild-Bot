@@ -61,7 +61,7 @@ def build_guild_config_embed(guild: discord.Guild) -> discord.Embed:
     embed.add_field(name="Raid Teams", value="\n".join(team_lines), inline=False)
     embed.add_field(
         name="Scheduling",
-        value="\n".join([scheduling_channel_text, *raid_days_text]),
+        value="\n".join([f"Shared channel · {scheduling_channel_text}", "**Default team weekdays**", *raid_days_text]),
         inline=False,
     )
 

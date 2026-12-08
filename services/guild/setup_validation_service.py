@@ -5,11 +5,9 @@ from enum import Enum
 
 import discord
 
-from services.panels.panel_registry import PERMANENT_PANELS, PERMANENT_PANELS_BY_KEY
-from services.panels.permanent_panel_service import (
-    PermanentPanelDefinition,
-    ensure_permanent_panel,
-)
+from services.panels.panel_registry import get_permanent_panels
+from services.panels.permanent_panel_service import PermanentPanelDefinition
+from services.scheduling.scheduling_panel_service import ensure_scheduling_panel_for_guild
 
 
 class ValidationState(str, Enum):
@@ -206,7 +204,7 @@ async def _validate_panel_message(
 async def validate_guild_setup(guild: discord.Guild) -> SetupValidationReport:
     items: list[ValidationItem] = []
 
-    for panel in PERMANENT_PANELS:
+    for panel in get_permanent_panels(guild.id):
         channel_item, channel = _validate_channel(guild, panel)
         panel_item = await _validate_panel_message(panel, guild.id, channel)
         items.extend((channel_item, panel_item))
@@ -214,19 +212,8 @@ async def validate_guild_setup(guild: discord.Guild) -> SetupValidationReport:
     return SetupValidationReport(guild_id=guild.id, items=tuple(items))
 
 
-async def repair_panel(
-    bot: discord.Client,
-    guild: discord.Guild,
-    panel_key: str,
-) -> tuple[bool, str]:
-    panel = PERMANENT_PANELS_BY_KEY.get(panel_key)
-    if panel is None:
-        return False, f"Unknown permanent panel: {panel_key}."
-    return await ensure_permanent_panel(bot, guild, panel)
-
-
 async def repair_scheduling_panel(
     bot: discord.Client,
     guild: discord.Guild,
 ) -> tuple[bool, str]:
-    return await repair_panel(bot, guild, "scheduling")
+    return await ensure_scheduling_panel_for_guild(bot, guild)

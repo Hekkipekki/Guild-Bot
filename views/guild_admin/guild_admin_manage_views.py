@@ -6,11 +6,16 @@ from services.guild.guild_settings_service import (
     add_raid_control_user,
     remove_raid_control_user,
     get_raid_weekdays_by_type,
+    get_team_scheduling_channel_id,
+    get_team_scheduling_channel_override,
     set_raid_weekdays,
     set_scheduling_channel_id,
+    set_team_scheduling_channel_id,
 )
+from services.guild.raid_team_service import DEFAULT_RAID_TEAM_ID, get_raid_teams
 
 from utils.emoji_helpers import parse_button_emoji
+from utils.panel_helpers import send_panel_error
 from utils.ui_timing import SETUP_PANEL_IDLE_SECONDS
 from views.guild_admin.setup_panel import edit_setup_panel, extend_setup_timer
 from views.guild_admin.guild_admin_helpers import build_guild_config_embed
@@ -171,12 +176,13 @@ WEEKDAY_OPTIONS = [
 
 
 class SchedulingChannelSelect(discord.ui.ChannelSelect):
-    def __init__(self):
+    def __init__(self, team_id: str | None):
         super().__init__(
-            placeholder="Select the Scheduling channel",
+            placeholder="Select a team Scheduling channel" if team_id else "Select the shared Scheduling channel",
             channel_types=[discord.ChannelType.text],
             row=0,
         )
+        self.team_id = team_id
 
     async def callback(self, interaction: discord.Interaction):
         guild = interaction.guild
@@ -184,22 +190,11 @@ class SchedulingChannelSelect(discord.ui.ChannelSelect):
             await interaction.response.send_message("This command can only be used in a server.", ephemeral=True)
             return
 
-        from services.scheduling.scheduling_panel_service import ensure_scheduling_panel_for_guild
-
-        channel = self.values[0]
-        set_scheduling_channel_id(guild.id, channel.id)
-        extend_setup_timer(interaction)
-        await interaction.response.defer()
-        _, message = await ensure_scheduling_panel_for_guild(interaction.client, guild)
-        await edit_setup_panel(
-            interaction,
-            content=f"Scheduling channel: {channel.mention}\n{message}\nChoose a raid to set its weekdays.",
-            view=SchedulingChannelManageView(),
-        )
+        await update_schedule_channel(interaction, self.team_id, self.values[0].id)
 
 
 class RaidWeekdaysTypeSelect(discord.ui.Select):
-    def __init__(self):
+    def __init__(self, team_id: str | None):
         super().__init__(
             placeholder="Choose a raid to set its weekdays",
             options=[
@@ -208,6 +203,7 @@ class RaidWeekdaysTypeSelect(discord.ui.Select):
             ],
             row=1,
         )
+        self.team_id = team_id
 
     async def callback(self, interaction: discord.Interaction):
         if interaction.guild_id is None:
@@ -219,7 +215,7 @@ class RaidWeekdaysTypeSelect(discord.ui.Select):
         await edit_setup_panel(
             interaction,
             content=f"Choose the weekdays for **{name}**. Clear the selection to disable its schedule.",
-            view=RaidWeekdaysManageView(interaction.guild_id, raid_type),
+            view=RaidWeekdaysManageView(interaction.guild_id, raid_type, self.team_id),
         )
 
 
@@ -247,10 +243,11 @@ class RaidWeekdaysSelect(discord.ui.Select):
 
 
 class RaidWeekdaysManageView(discord.ui.View):
-    def __init__(self, guild_id: int, raid_type: str):
+    def __init__(self, guild_id: int, raid_type: str, team_id: str | None = None):
         super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
         self.raid_type = raid_type
-        self.selected_weekdays = get_raid_weekdays_by_type(guild_id)[raid_type]
+        self.team_id = team_id
+        self.selected_weekdays = get_raid_weekdays_by_type(guild_id, team_id or DEFAULT_RAID_TEAM_ID)[raid_type]
         self.add_item(RaidWeekdaysSelect(self.selected_weekdays))
 
     def weekdays_summary(self) -> str:
@@ -265,33 +262,94 @@ class RaidWeekdaysManageView(discord.ui.View):
             await interaction.response.send_message("This command can only be used in a server.", ephemeral=True)
             return
 
-        if not set_raid_weekdays(guild.id, self.raid_type, self.selected_weekdays):
+        team_id = self.team_id or DEFAULT_RAID_TEAM_ID
+        if not set_raid_weekdays(guild.id, self.raid_type, self.selected_weekdays, team_id):
             await interaction.response.send_message("Unknown raid.", ephemeral=True)
             return
 
-        from services.scheduling.scheduling_panel_service import ensure_scheduling_panel_for_guild
+        from services.scheduling.scheduling_panel_service import ensure_scheduling_panel_for_team
 
         extend_setup_timer(interaction)
         await interaction.response.defer()
-        _, message = await ensure_scheduling_panel_for_guild(interaction.client, guild)
+        _, message = await ensure_scheduling_panel_for_team(interaction.client, guild, team_id)
         await edit_setup_panel(
             interaction,
             content=f"{self.weekdays_summary()}\n{message}",
-            view=SchedulingChannelManageView(),
+            view=SchedulingChannelManageView(self.team_id),
         )
 
     @discord.ui.button(label="Back", row=1)
     async def back(self, interaction: discord.Interaction, _button: discord.ui.Button):
-        await edit_setup_panel(
-            interaction,
-            content="Choose the Scheduling channel and configure weekdays for each raid.",
-            view=SchedulingChannelManageView(),
-        )
+        await show_scheduling_settings(interaction, self.team_id)
 
 
 class SchedulingChannelManageView(discord.ui.View):
-    def __init__(self):
+    def __init__(self, team_id: str | None = None):
         super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
-        self.add_item(SchedulingChannelSelect())
-        self.add_item(RaidWeekdaysTypeSelect())
-        self.add_item(BackToSetupButton(row=2))
+        self.team_id = team_id
+        self.add_item(SchedulingChannelSelect(team_id))
+        self.add_item(RaidWeekdaysTypeSelect(team_id))
+        if team_id is None:
+            self.remove_item(self.use_shared_channel)
+
+    @discord.ui.button(label="Use Shared Channel", row=2)
+    async def use_shared_channel(self, interaction: discord.Interaction, _button: discord.ui.Button):
+        await update_schedule_channel(interaction, self.team_id, None)
+
+    @discord.ui.button(label="Back", row=2)
+    async def back(self, interaction: discord.Interaction, _button: discord.ui.Button):
+        if self.team_id is None:
+            await _return_to_setup_overview(interaction)
+            return
+
+        from views.guild_admin.raid_team_views import open_raid_team
+        await open_raid_team(interaction, self.team_id)
+
+
+async def show_scheduling_settings(
+    interaction: discord.Interaction, team_id: str | None, *, message: str = "",
+):
+    if team_id is None:
+        content = "Choose the shared Scheduling channel, or set weekdays for the default raid team."
+    else:
+        guild_id = interaction.guild_id
+        team = get_raid_teams(guild_id).get(team_id)
+        if team is None:
+            await send_panel_error(interaction, "This raid team could not be found.")
+            return
+
+        channel = get_team_scheduling_channel_id(guild_id, team_id)
+        channel_label = f"<#{channel}>" if channel else "No channel configured"
+        if channel and get_team_scheduling_channel_override(guild_id, team_id) is None:
+            channel_label += " (shared)"
+        content = (
+            f"**{discord.utils.escape_markdown(team['name'])} Scheduling**\n"
+            f"{channel_label}\nChoose a raid to set its weekdays."
+        )
+
+    if message:
+        content = f"{content}\n\n{message}"
+    await edit_setup_panel(interaction, content=content, view=SchedulingChannelManageView(team_id))
+
+
+async def update_schedule_channel(
+    interaction: discord.Interaction, team_id: str | None, channel_id: int | None,
+):
+    from services.scheduling.scheduling_panel_service import (
+        ensure_scheduling_panel_for_guild,
+        ensure_scheduling_panel_for_team,
+    )
+
+    guild = interaction.guild
+    if guild is None:
+        await send_panel_error(interaction, "This command can only be used in a server.")
+        return
+    extend_setup_timer(interaction)
+    await interaction.response.defer()
+    if team_id is None:
+        set_scheduling_channel_id(guild.id, channel_id)
+        _, message = await ensure_scheduling_panel_for_guild(interaction.client, guild)
+    else:
+        set_team_scheduling_channel_id(guild.id, team_id, channel_id)
+        _, message = await ensure_scheduling_panel_for_team(interaction.client, guild, team_id)
+    await show_scheduling_settings(interaction, team_id, message=message)
