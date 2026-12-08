@@ -4,7 +4,7 @@ from utils.emoji_helpers import parse_button_emoji
 from utils.ui_timing import SETUP_PANEL_IDLE_SECONDS
 from views.guild_admin.guild_admin_manage_views import (
     RaidAdminManageChoiceView,
-    show_scheduling_settings,
+    open_scheduling_setup,
 )
 from views.guild_admin.setup_validation_view import open_setup_validation
 from views.guild_admin.raid_team_views import open_raid_teams
@@ -49,7 +49,7 @@ class SchedulingSetupButton(discord.ui.Button):
         )
 
     async def callback(self, interaction: discord.Interaction):
-        await show_scheduling_settings(interaction, None)
+        await open_scheduling_setup(interaction)
 
 
 class ValidateSetupButton(discord.ui.Button):

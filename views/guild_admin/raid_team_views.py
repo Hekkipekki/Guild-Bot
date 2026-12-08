@@ -128,7 +128,7 @@ class RaidTeamDetailView(discord.ui.View):
 
     @discord.ui.button(label="Scheduling", row=1)
     async def scheduling(self, interaction: discord.Interaction, _button: discord.ui.Button):
-        await show_scheduling_settings(interaction, self.team_id)
+        await show_scheduling_settings(interaction, self.team_id, from_team_roster=True)
 
 
 class RaidTeamLeaderView(discord.ui.View):
@@ -169,7 +169,7 @@ class RaidTeamMembersView(discord.ui.View):
         self.member_ids: list[int] = []
 
     @discord.ui.select(
-        cls=discord.ui.UserSelect, placeholder="Select Discord members…", max_values=25, row=0,
+        cls=discord.ui.UserSelect, placeholder="Select Discord members.", max_values=25, row=0,
     )
     async def select_members(self, interaction: discord.Interaction, users: discord.ui.UserSelect):
         self.member_ids = [member.id for member in users.values if self.remove or not member.bot]

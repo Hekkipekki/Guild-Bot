@@ -29,8 +29,9 @@ from services.scheduling.scheduling_service import (
 from services.scheduling.scheduling_panel_service import ensure_scheduling_panel_for_team, get_team_scheduling_panels
 from services.scheduling.scheduling_signup_sync_service import apply_scheduled_absences_to_signup
 from views.guild_admin.guild_admin_manage_views import (
-    RaidWeekdaysManageView, RaidWeekdaysTypeSelect, SchedulingChannelManageView,
+    RaidWeekdaysTypeSelect, SchedulingChannelManageView, SchedulingChannelSelect, SchedulingTeamPicker,
 )
+from views.guild_admin.guild_admin_view import SchedulingSetupButton
 from views.guild_admin.raid_team_views import RaidTeamDetailView
 from views.scheduling.scheduling_message_view import AbsenceDateSelect, AbsenceView, SchedulingReasonModal
 
@@ -160,16 +161,67 @@ class RaidSchedulingViewTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(modal, SchedulingReasonModal)
         self.assertEqual((modal.raid_type, modal.dates), (HYJAL, ["2026-12-16"]))
 
-    async def test_setup_selects_raid_then_weekdays_and_empty_calendar_still_opens(self):
-        setup = SchedulingChannelManageView()
-        raid_select = next(item for item in setup.children if isinstance(item, RaidWeekdaysTypeSelect))
-        self.assertEqual({option.value for option in raid_select.options}, {"barrow_deeps", HYJAL, ONYXIA})
-        self.assertIn("Scheduling", [item.label for item in RaidTeamDetailView("team", "Team").children])
-        with patch("views.guild_admin.guild_admin_manage_views.get_raid_weekdays_by_type",
-                   return_value={HYJAL: [2], ONYXIA: [6]}):
-            weekdays = RaidWeekdaysManageView(GUILD_ID, HYJAL)
-        self.assertEqual(weekdays.selected_weekdays, [2])
+    async def test_setup_opens_the_selected_team_and_preserves_its_scope(self):
+        directory = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch("data.guild_data.GUILDS_ROOT", Path(directory)))
+        team = save_raid_team_name(GUILD_ID, "Thursday Team")
+        set_scheduling_channel_id(GUILD_ID, 456)
+        set_raid_weekdays(GUILD_ID, HYJAL, [2])
+        set_raid_weekdays(GUILD_ID, HYJAL, [3], team)
+        interaction = SimpleNamespace(
+            guild_id=GUILD_ID, guild=SimpleNamespace(id=GUILD_ID), client=None, message=None,
+            response=SimpleNamespace(defer=AsyncMock()),
+        )
 
+        with (
+            patch("views.guild_admin.guild_admin_manage_views.edit_setup_panel", new_callable=AsyncMock) as edit,
+            patch("services.scheduling.scheduling_panel_service.ensure_scheduling_panel_for_team",
+                  new_callable=AsyncMock, return_value=(True, "Scheduling panel updated.")) as refresh,
+        ):
+            await SchedulingSetupButton().callback(interaction)
+            picker = edit.call_args.kwargs["view"]
+            self.assertIsInstance(picker, SchedulingTeamPicker)
+            self.assertEqual({option.value for option in picker.team_select.options}, {DEFAULT_RAID_TEAM_ID, team})
+            self.assertIn("<#456>", edit.call_args.kwargs["content"])
+
+            with patch.object(discord.ui.Select, "values", new_callable=PropertyMock, return_value=[team]):
+                await picker.team_select.callback(interaction)
+            settings = edit.call_args.kwargs["view"]
+            self.assertIsInstance(settings, SchedulingChannelManageView)
+            self.assertIn("Thursday Team", edit.call_args.kwargs["content"])
+
+            channel_select = next(item for item in settings.children if isinstance(item, SchedulingChannelSelect))
+            with patch.object(SchedulingChannelSelect, "values", new_callable=PropertyMock,
+                              return_value=[SimpleNamespace(id=789)]):
+                await channel_select.callback(interaction)
+            self.assertEqual(get_team_scheduling_channel_id(GUILD_ID, team), 789)
+            self.assertEqual(get_team_scheduling_channel_id(GUILD_ID, DEFAULT_RAID_TEAM_ID), 456)
+
+            settings = edit.call_args.kwargs["view"]
+            raid_select = next(item for item in settings.children if isinstance(item, RaidWeekdaysTypeSelect))
+            self.assertEqual({option.value for option in raid_select.options}, {"barrow_deeps", HYJAL, ONYXIA})
+            with patch.object(RaidWeekdaysTypeSelect, "values", new_callable=PropertyMock, return_value=[HYJAL]):
+                await raid_select.callback(interaction)
+            weekdays = edit.call_args.kwargs["view"]
+            self.assertEqual(weekdays.selected_weekdays, [3])
+            weekdays.selected_weekdays = [6]
+            await weekdays.confirm.callback(interaction)
+            refresh.assert_awaited_with(None, interaction.guild, team)
+            self.assertEqual(get_raid_weekdays_by_type(GUILD_ID, team)[HYJAL], [6])
+            self.assertEqual(get_raid_weekdays_by_type(GUILD_ID)[HYJAL], [2])
+
+            await edit.call_args.kwargs["view"].back.callback(interaction)
+            picker = edit.call_args.kwargs["view"]
+            self.assertIsInstance(picker, SchedulingTeamPicker)
+            self.assertEqual([option.value for option in picker.team_select.options if option.default], [team])
+
+            await RaidTeamDetailView(team, "Thursday Team").scheduling.callback(interaction)
+            settings = edit.call_args.kwargs["view"]
+            with patch("views.guild_admin.raid_team_views.open_raid_team", new_callable=AsyncMock) as open_team:
+                await settings.back.callback(interaction)
+            open_team.assert_awaited_once_with(interaction, team)
+
+    async def test_empty_calendar_still_opens(self):
         with patch("views.scheduling.scheduling_message_view.build_absence_options", return_value=[]):
             empty = AbsenceView(str(GUILD_ID), GUILD_ID, 22, ONYXIA)
         self.assertIn("No dates are available", empty.prompt)
