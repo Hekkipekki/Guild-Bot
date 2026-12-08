@@ -9,7 +9,11 @@ from services.guild.guild_settings_service import (
     get_default_leader,
     get_default_description,
 )
-from services.guild.raid_team_service import DEFAULT_RAID_TEAM_ID, get_signup_raid_team
+from services.guild.raid_team_service import (
+    DEFAULT_RAID_TEAM_ID,
+    get_signup_raid_team,
+    raid_team_leader_mention,
+)
 from services.scheduling.scheduling_signup_sync_service import (
     apply_scheduled_absences_to_signup,
 )
@@ -19,13 +23,18 @@ from services.signup.signup_preset_service import build_signup_payload
 SWEDEN_TZ = ZoneInfo("Europe/Stockholm")
 
 
+def default_raid_leader(guild_id: int, team: dict | None) -> str:
+    return raid_team_leader_mention(team) or get_default_leader(guild_id) or "Raid Leader"
+
+
 def default_raid_data(guild_id: int, channel_id: int) -> dict:
     now = datetime.now(SWEDEN_TZ)
+    team = get_signup_raid_team(guild_id, DEFAULT_RAID_TEAM_ID)
 
     return {
         "title": "New Raid Signup",
         "description": get_default_description(guild_id) or "Raid signup",
-        "leader": get_default_leader(guild_id) or "Raid Leader",
+        "leader": default_raid_leader(guild_id, team),
         "date": now.strftime("%Y-%m-%d"),
         "time": "19:30",
         "channel_id": channel_id,

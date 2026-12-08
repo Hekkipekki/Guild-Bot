@@ -18,6 +18,7 @@ def _teams_from_settings(settings: dict) -> dict:
         DEFAULT_RAID_TEAM_ID: {
             "name": default_team.get("name", "Default Raid Team"),
             "member_ids": default_members,
+            "leader_id": default_team.get("leader_id"),
         },
         **{team_id: team for team_id, team in saved_teams.items() if team_id != DEFAULT_RAID_TEAM_ID},
     }
@@ -31,6 +32,26 @@ def get_signup_raid_team(guild_id: int, team_id: str) -> dict | None:
     if team_id == OPEN_RAID_TEAM_ID:
         return {"name": OPEN_RAID_TEAM_NAME, "member_ids": []}
     return get_raid_teams(guild_id).get(team_id)
+
+
+def raid_team_leader_mention(team: dict | None) -> str | None:
+    leader_id = team.get("leader_id") if team else None
+    return f"<@{leader_id}>" if leader_id else None
+
+
+def set_raid_team_leader(guild_id: int, team_id: str, user_id: int | None) -> None:
+    settings = get_guild_settings(guild_id)
+    if team_id not in _teams_from_settings(settings):
+        raise ValueError("This raid team could not be found.")
+
+    saved_teams = dict(settings.get("raid_teams") or {})
+    team = dict(saved_teams.get(team_id, {}))
+    if user_id is None:
+        team.pop("leader_id", None)
+    else:
+        team["leader_id"] = str(user_id)
+    saved_teams[team_id] = team
+    update_guild_settings(guild_id, {"raid_teams": saved_teams})
 
 
 def save_raid_team_name(guild_id: int, name: str, team_id: str | None = None) -> str:

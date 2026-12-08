@@ -4,7 +4,9 @@ from logic.embed.raid_embed_limits import fit_raid_embed_fields
 from services.guild.raid_team_service import (
     MAX_TEAM_NAME_LENGTH,
     get_raid_teams,
+    raid_team_leader_mention,
     save_raid_team_name,
+    set_raid_team_leader,
     update_raid_team_members,
 )
 from utils.embed_theme import build_panel_embed
@@ -28,6 +30,11 @@ async def open_raid_team(interaction: discord.Interaction, team_id: str):
         return
 
     embed = build_panel_embed(title=team["name"], description="Raid team roster")
+    embed.add_field(
+        name="Default Raid Leader",
+        value=raid_team_leader_mention(team) or "Uses the server default.",
+        inline=False,
+    )
     members = team["member_ids"]
     embed.add_field(
         name=f"Members ({len(members)})",
@@ -92,9 +99,47 @@ class RaidTeamDetailView(discord.ui.View):
     async def rename_team(self, interaction: discord.Interaction, _button: discord.ui.Button):
         await interaction.response.send_modal(RaidTeamNameModal(team_id=self.team_id, name=self.name))
 
+    @discord.ui.button(label="Default Raid Leader", row=0)
+    async def default_leader(self, interaction: discord.Interaction, _button: discord.ui.Button):
+        await safe_panel_edit(
+            interaction,
+            content="Select the Discord member to use as this team's default raid leader.",
+            view=RaidTeamLeaderView(self.team_id),
+        )
+
     @discord.ui.button(label="Back to Teams", row=0)
     async def back(self, interaction: discord.Interaction, _button: discord.ui.Button):
         await open_raid_teams(interaction)
+
+
+class RaidTeamLeaderView(discord.ui.View):
+    def __init__(self, team_id: str):
+        super().__init__(timeout=120)
+        self.team_id = team_id
+
+    async def _save(self, interaction: discord.Interaction, user_id: int | None):
+        try:
+            set_raid_team_leader(interaction.guild_id, self.team_id, user_id)
+        except ValueError as error:
+            await send_panel_error(interaction, str(error))
+            return
+        await open_raid_team(interaction, self.team_id)
+
+    @discord.ui.select(cls=discord.ui.UserSelect, placeholder="Select one raid leader", row=0)
+    async def select_leader(self, interaction: discord.Interaction, users: discord.ui.UserSelect):
+        member = users.values[0]
+        if member.bot:
+            await send_panel_error(interaction, "Select a Discord member who can lead the raid.")
+            return
+        await self._save(interaction, member.id)
+
+    @discord.ui.button(label="Clear Default Leader", row=1)
+    async def clear_leader(self, interaction: discord.Interaction, _button: discord.ui.Button):
+        await self._save(interaction, None)
+
+    @discord.ui.button(label="Back", row=1)
+    async def back(self, interaction: discord.Interaction, _button: discord.ui.Button):
+        await open_raid_team(interaction, self.team_id)
 
 
 class RaidTeamMembersView(discord.ui.View):
