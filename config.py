@@ -19,7 +19,6 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
-FILES_DIR = BASE_DIR / "files"
 
 try:
     from secrets_local import TOKEN
@@ -36,33 +35,6 @@ try:
 except ImportError:
     TEST_GUILD_ID = None
 
-
-PACKS = {
-    "SoO_01_08": {
-        "label": "SoO Boss 1–8",
-        "file": "files/Fojji-T1601-08-Siege-of-Orgrimmar-v3.0.4.txt",
-        "title": "Fojji - Siege of Orgrimmar[01–08]",
-        "version": "v3.0.4",
-    },
-    "SoO_09_14": {
-        "label": "SoO Boss 9–14",
-        "file": "files/Fojji-T1609-14-Siege-of-Orgrimmar-v3.0.8.txt",
-        "title": "Fojji - Siege of Orgrimmar [09–14]",
-        "version": "v3.0.8",
-    },
-    "SoO_frames": {
-        "label": "Siege of Orgrimmar Raid Frames",
-        "file": "files/Fojji-T16Raid_Frame_Siege_of_Orgrimmar-v3.0.4.txt",
-        "title": "Fojji - Siege of Orgrimmar Raid Frames",
-        "version": "v3.0.4",
-    },
-    "SoO_assignments": {
-        "label": "Fojji - Raid Assignments [SOO][Raid Leader][1.0.0]",
-        "file": "files/Fojji - Raid Assignments [SOO][Raid Leader][1.0.0].txt",
-        "title": "Fojji - Raid Assignments [SOO][Raid Leader]",
-        "version": "v1.0.0",
-    },
-}
 
 CLASSES = [
     "Death Knight",

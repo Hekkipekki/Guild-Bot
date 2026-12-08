@@ -10,7 +10,6 @@ from services.bot.command_sync_service import build_command_sync_plan
 from services.guild.guild_settings_service import sync_guild_identity
 from services.panels.panel_registry import PERMANENT_PANELS
 from services.panels.permanent_panel_service import ensure_permanent_panel
-from views.raidpack_views import RaidPackView
 from views.signup.comp.comp_message_view import CompMessageView
 from views.signup_views import SignupView
 
@@ -46,8 +45,6 @@ def _register_persistent_views() -> None:
 
     if _views_registered:
         return
-
-    bot.add_view(RaidPackView())
 
     signups = load_signups()
 

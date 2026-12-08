@@ -1,5 +1,5 @@
 @echo off
-cd /d "C:\Dev Projects\Bot\Guild Bot - Dev"
+cd /d "%~dp0" || exit /b 1
 
 echo Starting Guild Discord Bot...
 echo Folder: %cd%

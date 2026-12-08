@@ -8,7 +8,7 @@ Guild Bot focuses on:
 - Attendance tracking
 - Recurring raids
 - Reminders
-- WeakAura distribution
+- Raid addon links
 - Persistent interactive Discord UI
 
 ---
@@ -40,15 +40,13 @@ Guild Bot focuses on:
 - Attendance editing tools
 - Visual attendance heatmap generation
 
-## WeakAura Distribution
-- Guild WeakAura panel support
-- Multiple pack support
-- Persistent WeakAura posts
+## Raid Resources
+- Persistent addon links with per-server visibility settings
 
 ## Multi Guild Support
 - Per-guild configuration
 - Separate raid teams/admins
-- Separate WeakAura panels
+- Separate raid resource panels
 
 ---
 
@@ -124,22 +122,11 @@ PebbleHost Live Bot
 
 # PebbleHost Deployment
 
-1. Push latest changes to GitHub
-2. Download latest repository ZIP
-3. Upload to PebbleHost
-4. Extract and overwrite files
-5. Restart bot
+1. Merge tested changes into `main` in [Hekkipekki/Guild-Bot](https://github.com/Hekkipekki/Guild-Bot).
+2. In PebbleHost Git Management, use the repository HTTPS URL and the `main` branch. Set the Bot Start File to `bot.py`.
+3. Restart the server to deploy. Check the console for a successful Git update and the production bot login. The checked-out revision is shown in `.git/HEAD` or the branch it references.
 
-Runtime files are intentionally excluded from Git:
-
-```txt
-data/signups.json
-data/attendance.json
-data/characters.json
-data/guild_settings.json
-data/raid_templates.json
-secrets_local.py
-```
+If checkout stops because an untracked file would be overwritten, move the listed conflicting file out of the checkout before restarting. Keep a backup of `data/guilds/` and `secrets_local.py` when transferring or reinstalling the service. They are host-local files excluded from Git. The JSON files directly under `data/` are legacy snapshots. Current raid data is stored per Discord server in `data/guilds/`.
 
 ---
 
@@ -163,7 +150,7 @@ services/   -> Business logic
 views/      -> Discord UI views/buttons/modals
 utils/      -> Shared helpers
 data/       -> Runtime JSON storage
-files/      -> WeakAura packs/assets
+files/      -> UI icon assets
 ```
 
 ---

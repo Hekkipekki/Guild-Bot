@@ -1,6 +1,7 @@
 import discord
 
 from services.guild.guild_settings_service import get_guild_defaults
+from services.guild.weakauras_panel_service import WA_ITEM_LABELS
 from utils.embed_theme import build_panel_embed
 
 
@@ -23,7 +24,7 @@ def build_guild_config_embed(guild: discord.Guild) -> discord.Embed:
     weakauras_channel_id = settings.get("weakauras_channel_id")
     scheduling_channel_id = settings.get("scheduling_channel_id")
     signup_theme_label = settings.get("signup_theme_label", "Classic")
-    hidden_wa_items = settings.get("hidden_weakaura_items", [])
+    hidden_wa_items = set(settings.get("hidden_weakaura_items", [])).intersection(WA_ITEM_LABELS)
     raid_weekdays = settings.get("raid_weekdays", [2, 6])
 
     raid_admin_text = (

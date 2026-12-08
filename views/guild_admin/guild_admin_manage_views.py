@@ -382,7 +382,8 @@ class WeakAuraItemsManageView(discord.ui.View):
     def __init__(self, guild_id: int):
         super().__init__(timeout=180)
         self.guild_id = guild_id
-        self.hidden_items = set(get_hidden_weakaura_items(guild_id))
+        item_keys = {key for _, key, _ in self._items()}
+        self.hidden_items = item_keys.intersection(get_hidden_weakaura_items(guild_id))
         self.rebuild_buttons()
 
     def _items(self) -> list[tuple[str, str, str]]:
