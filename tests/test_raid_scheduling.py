@@ -1,0 +1,102 @@
+import unittest
+from datetime import datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
+
+from constants.raid_types import RAID_TYPES
+from data.scheduling_store import get_panel, load_scheduling, save_scheduling
+from services.guild.guild_settings_service import get_raid_weekdays_by_type, set_raid_weekdays
+from services.scheduling.scheduling_absence_service import remove_user_absences
+from services.scheduling.scheduling_service import (
+    add_absence,
+    build_scheduling_embed,
+    create_scheduling_panel,
+    get_raid_dates_ahead,
+)
+from services.scheduling.scheduling_signup_sync_service import apply_scheduled_absences_to_signup
+from views.guild_admin.guild_admin_manage_views import RaidWeekdaysManageView, SchedulingChannelManageView
+from views.scheduling.scheduling_message_view import AbsenceView
+
+
+GUILD_ID = 123
+HYJAL = "hyjal_summit"
+ONYXIA = "onyxias_lair"
+
+
+class RaidSchedulingTests(unittest.TestCase):
+    def setUp(self):
+        directory = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch("data.guild_data.GUILDS_ROOT", Path(directory)))
+        self.panel_id = create_scheduling_panel(GUILD_ID, 456)
+
+    def test_weekdays_are_independent_and_unconfigured_raids_have_no_dates(self):
+        self.assertEqual(get_raid_dates_ahead(GUILD_ID, HYJAL), [])
+        self.assertTrue(set_raid_weekdays(GUILD_ID, HYJAL, [2]))
+        self.assertTrue(set_raid_weekdays(GUILD_ID, ONYXIA, [6]))
+        self.assertEqual({day.weekday() for day in get_raid_dates_ahead(GUILD_ID, HYJAL)}, {2})
+        self.assertEqual({day.weekday() for day in get_raid_dates_ahead(GUILD_ID, ONYXIA)}, {6})
+        set_raid_weekdays(GUILD_ID, HYJAL, [])
+        self.assertEqual(get_raid_weekdays_by_type(GUILD_ID)[HYJAL], [])
+        self.assertEqual(get_raid_weekdays_by_type(GUILD_ID)[ONYXIA], [6])
+
+    def test_same_day_absences_are_scoped_and_legacy_absences_still_apply(self):
+        set_raid_weekdays(GUILD_ID, HYJAL, [2])
+        set_raid_weekdays(GUILD_ID, ONYXIA, [2])
+        raid_date = get_raid_dates_ahead(GUILD_ID, HYJAL)[0]
+        date_iso = raid_date.isoformat()
+
+        data = load_scheduling(GUILD_ID)
+        panel = get_panel(data, self.panel_id)
+        panel["absences"][date_iso] = {"11": {"name": "Legacy", "reason": "Vacation"}}
+        save_scheduling(GUILD_ID, data)
+        self.assertTrue(add_absence(
+            GUILD_ID, self.panel_id, raid_type=HYJAL, user_id=22,
+            display_name="Hyjal player", dates=[date_iso], reason="Work",
+        ))
+        self.assertTrue(add_absence(
+            GUILD_ID, self.panel_id, raid_type=ONYXIA, user_id=22,
+            display_name="Onyxia player", dates=[date_iso], reason="Family",
+        ))
+        create_scheduling_panel(GUILD_ID, 456)
+
+        base_signup = {
+            "guild_id": GUILD_ID,
+            "start_ts": int(datetime(
+                raid_date.year, raid_date.month, raid_date.day, 19, tzinfo=ZoneInfo("Europe/Stockholm"),
+            ).timestamp()),
+            "raid_team_id": "alpha",
+            "expected_players": ["11", "22"],
+        }
+        hyjal = {**base_signup, "raid_type": HYJAL}
+        self.assertEqual(apply_scheduled_absences_to_signup(hyjal), 2)
+        self.assertEqual(hyjal["users"]["22"]["note"], "Work")
+
+        self.assertEqual(remove_user_absences(GUILD_ID, self.panel_id, user_id=22, raid_type=HYJAL), 1)
+        hyjal = {**base_signup, "raid_type": HYJAL}
+        onyxia = {**base_signup, "raid_type": ONYXIA}
+        self.assertEqual(apply_scheduled_absences_to_signup(hyjal), 1)
+        self.assertEqual(apply_scheduled_absences_to_signup(onyxia), 2)
+        self.assertEqual(onyxia["users"]["22"]["note"], "Family")
+
+        fields = {field.name: field.value for field in build_scheduling_embed(GUILD_ID, self.panel_id).fields}
+        self.assertNotIn("Onyxia player", fields["Hyjal Summit"])
+        self.assertIn("Onyxia player", fields[RAID_TYPES[ONYXIA][0]])
+        self.assertIn("Legacy", fields["Existing absences for all raids"])
+
+
+class RaidSchedulingViewTests(unittest.IsolatedAsyncioTestCase):
+    async def test_setup_selects_raid_then_weekdays_and_empty_calendar_still_opens(self):
+        setup = SchedulingChannelManageView()
+        raid_select = setup.children[1]
+        self.assertEqual({option.value for option in raid_select.options}, {"barrow_deeps", HYJAL, ONYXIA})
+        with patch("views.guild_admin.guild_admin_manage_views.get_raid_weekdays_by_type",
+                   return_value={HYJAL: [2], ONYXIA: [6]}):
+            weekdays = RaidWeekdaysManageView(GUILD_ID, HYJAL)
+        self.assertEqual(weekdays.selected_weekdays, [2])
+
+        with patch("views.scheduling.scheduling_message_view.build_absence_options", return_value=[]):
+            empty = AbsenceView(str(GUILD_ID), GUILD_ID, 22, ONYXIA)
+        self.assertIn("No dates are available", empty.prompt)
+        self.assertTrue(all(hasattr(item, "label") for item in empty.children))

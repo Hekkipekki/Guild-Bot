@@ -22,3 +22,22 @@ def save_scheduling(guild_id: int | str, data: dict[str, Any]) -> None:
 
 def get_panel(data: dict[str, Any], panel_id: str) -> dict[str, Any] | None:
     return data.get("panels", {}).get(str(panel_id))
+
+
+def get_panel_absences(panel: dict, raid_type: str | None) -> dict:
+    if raid_type is None:
+        absences = panel.get("absences")
+    else:
+        by_type = panel.get("raid_absences")
+        absences = by_type.get(raid_type) if isinstance(by_type, dict) else None
+    return absences if isinstance(absences, dict) else {}
+
+
+def get_absent_players(panel: dict, date_iso: str, raid_type: str | None) -> dict:
+    legacy = get_panel_absences(panel, None).get(date_iso)
+    if not isinstance(legacy, dict):
+        legacy = {}
+    if raid_type is None:
+        return legacy
+    scoped = get_panel_absences(panel, raid_type).get(date_iso)
+    return {**legacy, **scoped} if isinstance(scoped, dict) else legacy

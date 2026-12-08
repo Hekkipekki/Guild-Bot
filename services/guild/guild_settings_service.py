@@ -1,3 +1,4 @@
+from constants.raid_types import RAID_TYPES
 from data.guild_settings_store import (
     get_guild_settings,
     update_guild_settings,
@@ -10,9 +11,6 @@ VALID_SIGNUP_THEMES = {
     "compact": "Compact",
     "split_by_class": "Split by Class",
 }
-
-DEFAULT_RAID_WEEKDAYS = [2, 6]
-
 
 def _get_list_setting(guild_id: int, key: str) -> list[str]:
     settings = ensure_guild_settings(guild_id)
@@ -108,11 +106,9 @@ def get_signup_theme(guild_id: int) -> str:
     return theme
 
 
-def get_raid_weekdays(guild_id: int) -> list[int]:
-    settings = ensure_guild_settings(guild_id)
-    values = settings.get("raid_weekdays", DEFAULT_RAID_WEEKDAYS)
+def _normalize_weekdays(values: object) -> list[int]:
     if not isinstance(values, list):
-        return list(DEFAULT_RAID_WEEKDAYS)
+        return []
 
     result: list[int] = []
     for value in values:
@@ -123,14 +119,26 @@ def get_raid_weekdays(guild_id: int) -> list[int]:
         if 0 <= weekday <= 6 and weekday not in result:
             result.append(weekday)
 
-    return sorted(result) or list(DEFAULT_RAID_WEEKDAYS)
+    return sorted(result)
 
 
-def set_raid_weekdays(guild_id: int, weekdays: list[int]) -> bool:
-    cleaned = sorted({int(day) for day in weekdays if 0 <= int(day) <= 6})
-    if not cleaned:
+def _raid_weekdays_by_type(settings: dict) -> dict[str, list[int]]:
+    saved = settings.get("raid_weekdays_by_type")
+    if not isinstance(saved, dict):
+        saved = {}
+    return {raid_type: _normalize_weekdays(saved.get(raid_type)) for raid_type in RAID_TYPES}
+
+
+def get_raid_weekdays_by_type(guild_id: int | str) -> dict[str, list[int]]:
+    return _raid_weekdays_by_type(get_guild_settings(guild_id))
+
+
+def set_raid_weekdays(guild_id: int, raid_type: str, weekdays: list[int]) -> bool:
+    if raid_type not in RAID_TYPES:
         return False
-    update_guild_settings(guild_id, {"raid_weekdays": cleaned})
+    by_type = _raid_weekdays_by_type(get_guild_settings(guild_id))
+    by_type[raid_type] = _normalize_weekdays(weekdays)
+    update_guild_settings(guild_id, {"raid_weekdays_by_type": by_type})
     return True
 
 
@@ -144,7 +152,7 @@ def get_guild_defaults(guild_id: int) -> dict:
         "default_leader": str(settings.get("default_leader", "") or ""),
         "default_description": str(settings.get("default_description", "") or ""),
         "scheduling_channel_id": settings.get("scheduling_channel_id"),
-        "raid_weekdays": get_raid_weekdays(guild_id),
+        "raid_weekdays_by_type": _raid_weekdays_by_type(settings),
     }
 
 

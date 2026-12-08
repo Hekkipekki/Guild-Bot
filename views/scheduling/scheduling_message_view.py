@@ -1,16 +1,26 @@
 from __future__ import annotations
 
+from datetime import date
+
 import discord
 
+from constants.raid_types import RAID_TYPES
+from data.scheduling_store import get_panel, get_panel_absences, load_scheduling
 from services.scheduling.scheduling_absence_service import remove_user_absences
 from services.scheduling.scheduling_service import (
-    build_absence_options,
     add_absence,
+    build_absence_options,
     refresh_scheduling_message,
 )
-
-from utils.permissions import can_manage_raid_tools
 from utils.panel_helpers import send_panel_error
+from utils.permissions import can_manage_raid_tools
+
+
+LEGACY_CHOICE = "legacy"
+
+
+def _raid_name(raid_type: str | None) -> str:
+    return RAID_TYPES[raid_type][0] if raid_type is not None else "Existing absences for all raids"
 
 
 class SchedulingReasonModal(discord.ui.Modal, title="Absence reason"):
@@ -21,198 +31,152 @@ class SchedulingReasonModal(discord.ui.Modal, title="Absence reason"):
         max_length=50,
     )
 
-    def __init__(
-        self,
-        panel_id: str,
-        *,
-        selected_dates: list[str],
-    ):
+    def __init__(self, panel_id: str, raid_type: str, dates: list[str]):
         super().__init__()
-        self.panel_id = str(panel_id)
-        self.selected_dates = selected_dates
+        self.panel_id = panel_id
+        self.raid_type = raid_type
+        self.dates = dates
 
     async def on_submit(self, interaction: discord.Interaction):
-        if interaction.guild is None:
+        if interaction.guild_id is None:
             await send_panel_error(interaction, "Guild not found.")
             return
 
         ok = add_absence(
-            interaction.guild.id,
+            interaction.guild_id,
             self.panel_id,
+            raid_type=self.raid_type,
             user_id=interaction.user.id,
             display_name=interaction.user.display_name,
-            dates=self.selected_dates,
-            reason=str(self.reason.value),
+            dates=self.dates,
+            reason=self.reason.value,
         )
-
         if not ok:
-            await send_panel_error(interaction, "Could not save absence.")
+            await send_panel_error(interaction, "Could not save absence. Reopen the raid's dates and try again.")
             return
 
-        await refresh_scheduling_message(
-            interaction.client,
-            interaction.guild.id,
-            self.panel_id,
+        await interaction.response.defer()
+        refreshed, message = await refresh_scheduling_message(
+            interaction.client, interaction.guild_id, self.panel_id,
         )
-
-        await interaction.response.edit_message(
-            content="Absence saved.",
-            view=None,
-        )
+        content = f"Absence saved for **{_raid_name(self.raid_type)}**."
+        if not refreshed:
+            content = f"{content}\n{message}"
+        await interaction.edit_original_response(content=content, view=None)
 
 
 class AbsenceDateSelect(discord.ui.Select):
-    def __init__(
-        self,
-        panel_id: str,
-        *,
-        guild_id: int | str,
-        user_id: int | str,
-    ):
-        options = build_absence_options(
-            guild_id=guild_id,
-            panel_id=panel_id,
-            user_id=user_id,
-        )
-
+    def __init__(self, panel_id: str, raid_type: str, options: list[discord.SelectOption]):
         super().__init__(
-            placeholder="Select raid days you will miss...",
-            min_values=1,
+            placeholder="Select the dates you will miss",
             max_values=len(options),
             options=options,
             row=0,
         )
-
-        self.panel_id = str(panel_id)
+        self.panel_id = panel_id
+        self.raid_type = raid_type
 
     async def callback(self, interaction: discord.Interaction):
-        if interaction.guild is None:
-            await send_panel_error(interaction, "Guild not found.")
-            return
-
         await interaction.response.send_modal(
-            SchedulingReasonModal(
-                self.panel_id,
-                selected_dates=list(self.values),
-            )
+            SchedulingReasonModal(self.panel_id, self.raid_type, self.values),
         )
 
 
-class ConfirmRemoveAllAbsencesView(discord.ui.View):
-    def __init__(
-        self,
-        panel_id: str,
-        *,
-        guild_id: int | str,
-        owner_id: int | str,
-    ):
+class AbsenceRaidView(discord.ui.View):
+    def __init__(self, panel_id: str, guild_id: int, user_id: int):
         super().__init__(timeout=120)
-        self.panel_id = str(panel_id)
-        self.guild_id = int(guild_id)
-        self.owner_id = int(owner_id)
+        self.panel_id = panel_id
+        self.guild_id = guild_id
+        self.user_id = user_id
 
-    async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.id == self.owner_id:
-            return True
-        await interaction.response.send_message(
-            "Only the person who opened this panel can use these controls.",
-            ephemeral=True,
-        )
-        return False
+        panel = get_panel(load_scheduling(guild_id), panel_id) or {}
+        old_absences = get_panel_absences(panel, None)
+        options = [
+            discord.SelectOption(label=name, value=raid_type)
+            for raid_type, (name, _) in RAID_TYPES.items()
+        ]
+        today_iso = date.today().isoformat()
+        if any(
+            isinstance(players, dict) and str(user_id) in players
+            for day, players in old_absences.items()
+            if day >= today_iso
+        ):
+            options.append(discord.SelectOption(label=_raid_name(None), value=LEGACY_CHOICE))
 
-    @discord.ui.button(label="Confirm removal", style=discord.ButtonStyle.danger)
-    async def confirm_removal(
-        self,
-        interaction: discord.Interaction,
-        button: discord.ui.Button,
-    ) -> None:
-        removed = remove_user_absences(
-            self.guild_id,
-            self.panel_id,
-            user_id=self.owner_id,
-        )
+        self.raid_picker = discord.ui.Select(placeholder="Choose a raid", options=options)
+        self.raid_picker.callback = self.choose_raid
+        self.add_item(self.raid_picker)
 
-        await refresh_scheduling_message(
-            interaction.client,
-            self.guild_id,
-            self.panel_id,
-        )
-
-        text = (
-            f"Removed {removed} future absence sign(s)."
-            if removed
-            else "You had no future absence signs to remove."
-        )
-        await interaction.response.edit_message(content=text, view=None)
-
-    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
-    async def cancel(
-        self,
-        interaction: discord.Interaction,
-        button: discord.ui.Button,
-    ) -> None:
-        await interaction.response.edit_message(
-            content="Select the raid days you will miss.",
-            view=AbsenceView(
-                self.panel_id,
-                guild_id=self.guild_id,
-                user_id=self.owner_id,
-            ),
-        )
-
-
-class RemoveAllAbsencesButton(discord.ui.Button):
-    def __init__(
-        self,
-        panel_id: str,
-        *,
-        guild_id: int | str,
-        user_id: int | str,
-    ):
-        super().__init__(
-            label="Remove all absences",
-            style=discord.ButtonStyle.danger,
-            row=1,
-        )
-        self.panel_id = str(panel_id)
-        self.guild_id = int(guild_id)
-        self.user_id = int(user_id)
-
-    async def callback(self, interaction: discord.Interaction):
-        await interaction.response.edit_message(
-            content="Remove all of your future absence signs?",
-            view=ConfirmRemoveAllAbsencesView(
-                self.panel_id,
-                guild_id=self.guild_id,
-                owner_id=self.user_id,
-            ),
-        )
+    async def choose_raid(self, interaction: discord.Interaction):
+        selected = self.raid_picker.values[0]
+        raid_type = None if selected == LEGACY_CHOICE else selected
+        view = AbsenceView(self.panel_id, self.guild_id, self.user_id, raid_type)
+        await interaction.response.edit_message(content=view.prompt, view=view)
 
 
 class AbsenceView(discord.ui.View):
-    def __init__(
-        self,
-        panel_id: str,
-        *,
-        guild_id: int | str,
-        user_id: int | str,
-    ):
+    def __init__(self, panel_id: str, guild_id: int, user_id: int, raid_type: str | None):
         super().__init__(timeout=120)
+        self.panel_id = panel_id
+        self.guild_id = guild_id
+        self.user_id = user_id
+        self.raid_type = raid_type
+        self.prompt = f"**{_raid_name(raid_type)}**"
 
-        self.add_item(
-            AbsenceDateSelect(
-                panel_id,
-                guild_id=guild_id,
-                user_id=user_id,
-            )
+        if raid_type is not None:
+            options = build_absence_options(guild_id, panel_id, user_id, raid_type)
+            if options:
+                self.prompt += "\nSelect the dates you'll miss."
+                self.add_item(AbsenceDateSelect(panel_id, raid_type, options))
+            else:
+                self.prompt += "\nNo dates are available for this raid."
+
+    @discord.ui.button(label="Remove future absences", style=discord.ButtonStyle.danger, row=1)
+    async def remove(self, interaction: discord.Interaction, _button: discord.ui.Button):
+        await interaction.response.edit_message(
+            content=f"Remove your future absences for **{_raid_name(self.raid_type)}**?",
+            view=ConfirmRemoveAbsencesView(self),
         )
-        self.add_item(
-            RemoveAllAbsencesButton(
-                panel_id,
-                guild_id=guild_id,
-                user_id=user_id,
-            )
+
+    @discord.ui.button(label="Back", row=1)
+    async def back(self, interaction: discord.Interaction, _button: discord.ui.Button):
+        await interaction.response.edit_message(
+            content="Choose the raid you will miss.",
+            view=AbsenceRaidView(self.panel_id, self.guild_id, self.user_id),
         )
+
+
+class ConfirmRemoveAbsencesView(discord.ui.View):
+    def __init__(self, previous: AbsenceView):
+        super().__init__(timeout=120)
+        self.previous = previous
+
+    @discord.ui.button(label="Confirm removal", style=discord.ButtonStyle.danger)
+    async def confirm(self, interaction: discord.Interaction, _button: discord.ui.Button):
+        previous = self.previous
+        if interaction.user.id != previous.user_id:
+            await send_panel_error(interaction, "Only the person who opened this panel can remove absences.")
+            return
+
+        removed = remove_user_absences(
+            previous.guild_id,
+            previous.panel_id,
+            user_id=interaction.user.id,
+            raid_type=previous.raid_type,
+        )
+
+        await interaction.response.defer()
+        refreshed, message = await refresh_scheduling_message(
+            interaction.client, previous.guild_id, previous.panel_id,
+        )
+        content = f"Removed {removed} future absence(s) for **{_raid_name(previous.raid_type)}**."
+        if not refreshed:
+            content = f"{content}\n{message}"
+        await interaction.edit_original_response(content=content, view=None)
+
+    @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
+    async def cancel(self, interaction: discord.Interaction, _button: discord.ui.Button):
+        await interaction.response.edit_message(content=self.previous.prompt, view=self.previous)
 
 
 class AbsentButton(discord.ui.Button):
@@ -222,20 +186,16 @@ class AbsentButton(discord.ui.Button):
             style=discord.ButtonStyle.secondary,
             custom_id=f"scheduling_absent:{panel_id}",
         )
-        self.panel_id = str(panel_id)
+        self.panel_id = panel_id
 
     async def callback(self, interaction: discord.Interaction):
-        if interaction.guild is None:
+        if interaction.guild_id is None:
             await send_panel_error(interaction, "Guild not found.")
             return
 
         await interaction.response.send_message(
-            "Select the raid days you will miss.",
-            view=AbsenceView(
-                self.panel_id,
-                guild_id=interaction.guild.id,
-                user_id=interaction.user.id,
-            ),
+            "Choose the raid you will miss.",
+            view=AbsenceRaidView(self.panel_id, interaction.guild_id, interaction.user.id),
             ephemeral=True,
         )
 
@@ -278,13 +238,14 @@ class SchedulingRefreshButton(discord.ui.Button):
             await send_panel_error(interaction, "Guild not found.")
             return
 
+        await interaction.response.defer()
         ok, message = await refresh_scheduling_message(
             interaction.client,
             interaction.guild.id,
             self.panel_id,
         )
 
-        await interaction.response.edit_message(
+        await interaction.edit_original_response(
             content=f"{message}" if ok else f"Warning: {message}",
             view=None,
         )

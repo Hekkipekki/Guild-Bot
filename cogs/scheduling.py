@@ -10,7 +10,7 @@ from services.scheduling.scheduling_panel_service import ensure_scheduling_panel
 from services.scheduling.scheduling_service import (
     create_scheduling_panel,
     set_panel_message_id,
-    build_scheduling_content,
+    build_scheduling_embed,
 )
 
 from views.scheduling.scheduling_message_view import SchedulingMessageView
@@ -47,7 +47,7 @@ class SchedulingCommands(commands.Cog):
         )
 
         msg = await ctx.send(
-            content=build_scheduling_content(ctx.guild.id, panel_id),
+            embed=build_scheduling_embed(ctx.guild.id, panel_id),
             view=SchedulingMessageView(panel_id),
         )
 

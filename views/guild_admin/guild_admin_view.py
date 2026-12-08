@@ -51,7 +51,7 @@ class SchedulingSetupButton(discord.ui.Button):
     async def callback(self, interaction: discord.Interaction):
         await edit_setup_panel(
             interaction,
-            content="Select the channel to use for raid scheduling.",
+            content="Choose the Scheduling channel and configure weekdays for each raid.",
             embed=None,
             view=SchedulingChannelManageView(),
         )

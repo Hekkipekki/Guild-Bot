@@ -13,7 +13,7 @@ from services.panels.permanent_panel_service import (
     ensure_permanent_panel,
 )
 from services.scheduling.scheduling_service import (
-    build_scheduling_content,
+    build_scheduling_embed,
     clear_old_absences,
     create_scheduling_panel,
     set_panel_message_id,
@@ -50,7 +50,8 @@ async def _prepare_scheduling_panel(
 def _build_scheduling_payload(guild: discord.Guild) -> dict:
     panel_id = _panel_id(guild.id)
     return {
-        "content": build_scheduling_content(guild.id, panel_id),
+        "content": None,
+        "embed": build_scheduling_embed(guild.id, panel_id),
         "view": SchedulingMessageView(panel_id),
     }
 

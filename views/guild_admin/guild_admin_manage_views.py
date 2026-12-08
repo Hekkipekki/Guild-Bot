@@ -1,9 +1,11 @@
 import discord
 
+from constants.raid_types import RAID_TYPES
+
 from services.guild.guild_settings_service import (
     add_raid_control_user,
     remove_raid_control_user,
-    get_raid_weekdays,
+    get_raid_weekdays_by_type,
     set_raid_weekdays,
     set_scheduling_channel_id,
 )
@@ -171,9 +173,7 @@ WEEKDAY_OPTIONS = [
 class SchedulingChannelSelect(discord.ui.ChannelSelect):
     def __init__(self):
         super().__init__(
-            placeholder="Select the Scheduling channel...",
-            min_values=1,
-            max_values=1,
+            placeholder="Select the Scheduling channel",
             channel_types=[discord.ChannelType.text],
             row=0,
         )
@@ -181,96 +181,117 @@ class SchedulingChannelSelect(discord.ui.ChannelSelect):
     async def callback(self, interaction: discord.Interaction):
         guild = interaction.guild
         if guild is None:
-            await interaction.response.send_message(
-                "⚠ This command can only be used in a server.", ephemeral=True
-            )
+            await interaction.response.send_message("This command can only be used in a server.", ephemeral=True)
             return
+
+        from services.scheduling.scheduling_panel_service import ensure_scheduling_panel_for_guild
 
         channel = self.values[0]
         set_scheduling_channel_id(guild.id, channel.id)
+        extend_setup_timer(interaction)
+        await interaction.response.defer()
+        _, message = await ensure_scheduling_panel_for_guild(interaction.client, guild)
         await edit_setup_panel(
             interaction,
-            content=(
-                f"Scheduling channel: {channel.mention}\n"
-                "Select the exact weekdays used for raids."
-            ),
-            embed=None,
-            view=RaidWeekdaysManageView(guild.id),
+            content=f"Scheduling channel: {channel.mention}\n{message}\nChoose a raid to set its weekdays.",
+            view=SchedulingChannelManageView(),
+        )
+
+
+class RaidWeekdaysTypeSelect(discord.ui.Select):
+    def __init__(self):
+        super().__init__(
+            placeholder="Choose a raid to set its weekdays",
+            options=[
+                discord.SelectOption(label=name, value=raid_type)
+                for raid_type, (name, _) in RAID_TYPES.items()
+            ],
+            row=1,
+        )
+
+    async def callback(self, interaction: discord.Interaction):
+        if interaction.guild_id is None:
+            await interaction.response.send_message("This command can only be used in a server.", ephemeral=True)
+            return
+
+        raid_type = self.values[0]
+        name, _ = RAID_TYPES[raid_type]
+        await edit_setup_panel(
+            interaction,
+            content=f"Choose the weekdays for **{name}**. Clear the selection to disable its schedule.",
+            view=RaidWeekdaysManageView(interaction.guild_id, raid_type),
         )
 
 
 class RaidWeekdaysSelect(discord.ui.Select):
-    def __init__(self, guild_id: int):
-        current = set(get_raid_weekdays(guild_id))
-        options = [
-            discord.SelectOption(label=label, value=str(day), default=day in current)
-            for day, label in WEEKDAY_OPTIONS
-        ]
+    def __init__(self, current: list[int]):
         super().__init__(
-            placeholder="Select all raid weekdays...",
-            min_values=1,
+            placeholder="Select raid weekdays",
+            min_values=0,
             max_values=7,
-            options=options,
+            options=[
+                discord.SelectOption(label=label, value=str(day), default=day in current)
+                for day, label in WEEKDAY_OPTIONS
+            ],
             row=0,
         )
 
     async def callback(self, interaction: discord.Interaction):
         view = self.view
-        if not isinstance(view, RaidWeekdaysManageView):
-            return
         view.selected_weekdays = [int(value) for value in self.values]
-        labels = [label for day, label in WEEKDAY_OPTIONS if day in view.selected_weekdays]
         await edit_setup_panel(
             interaction,
-            content=(
-                f"Selected raid days: **{', '.join(labels)}**\n\n"
-                "Click **Confirm** to save."
-            ),
+            content=f"{view.weekdays_summary()}\nClick **Confirm** to save.",
             view=view,
         )
 
 
-class RaidWeekdaysConfirmButton(discord.ui.Button):
-    def __init__(self):
-        super().__init__(label="Confirm", style=discord.ButtonStyle.success, row=1)
+class RaidWeekdaysManageView(discord.ui.View):
+    def __init__(self, guild_id: int, raid_type: str):
+        super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
+        self.raid_type = raid_type
+        self.selected_weekdays = get_raid_weekdays_by_type(guild_id)[raid_type]
+        self.add_item(RaidWeekdaysSelect(self.selected_weekdays))
 
-    async def callback(self, interaction: discord.Interaction):
+    def weekdays_summary(self) -> str:
+        labels = ", ".join(label for day, label in WEEKDAY_OPTIONS if day in self.selected_weekdays)
+        name, _ = RAID_TYPES[self.raid_type]
+        return f"**{name}** · {labels or 'No days configured'}"
+
+    @discord.ui.button(label="Confirm", style=discord.ButtonStyle.success, row=1)
+    async def confirm(self, interaction: discord.Interaction, _button: discord.ui.Button):
         guild = interaction.guild
-        view = self.view
-        if guild is None or not isinstance(view, RaidWeekdaysManageView):
-            await interaction.response.send_message(
-                "⚠ This command can only be used in a server.", ephemeral=True
-            )
+        if guild is None:
+            await interaction.response.send_message("This command can only be used in a server.", ephemeral=True)
             return
 
-        if not set_raid_weekdays(guild.id, view.selected_weekdays):
-            await interaction.response.send_message(
-                "Select at least one raid day.", ephemeral=True
-            )
+        if not set_raid_weekdays(guild.id, self.raid_type, self.selected_weekdays):
+            await interaction.response.send_message("Unknown raid.", ephemeral=True)
             return
 
         from services.scheduling.scheduling_panel_service import ensure_scheduling_panel_for_guild
 
         extend_setup_timer(interaction)
+        await interaction.response.defer()
         _, message = await ensure_scheduling_panel_for_guild(interaction.client, guild)
-        labels = [label for day, label in WEEKDAY_OPTIONS if day in view.selected_weekdays]
-        await _return_to_setup_overview(
+        await edit_setup_panel(
             interaction,
-            content=f"✅ Raid days set to **{', '.join(labels)}**.\n{message}",
+            content=f"{self.weekdays_summary()}\n{message}",
+            view=SchedulingChannelManageView(),
         )
 
-
-class RaidWeekdaysManageView(discord.ui.View):
-    def __init__(self, guild_id: int):
-        super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
-        self.selected_weekdays = get_raid_weekdays(guild_id)
-        self.add_item(RaidWeekdaysSelect(guild_id))
-        self.add_item(RaidWeekdaysConfirmButton())
-        self.add_item(BackToSetupButton(row=1))
+    @discord.ui.button(label="Back", row=1)
+    async def back(self, interaction: discord.Interaction, _button: discord.ui.Button):
+        await edit_setup_panel(
+            interaction,
+            content="Choose the Scheduling channel and configure weekdays for each raid.",
+            view=SchedulingChannelManageView(),
+        )
 
 
 class SchedulingChannelManageView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
         self.add_item(SchedulingChannelSelect())
-        self.add_item(BackToSetupButton())
+        self.add_item(RaidWeekdaysTypeSelect())
+        self.add_item(BackToSetupButton(row=2))

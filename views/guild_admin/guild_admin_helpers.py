@@ -1,5 +1,6 @@
 import discord
 
+from constants.raid_types import RAID_TYPES
 from logic.embed.raid_embed_limits import fit_raid_embed_fields
 
 from services.guild.guild_settings_service import get_guild_defaults
@@ -24,7 +25,7 @@ def build_guild_config_embed(guild: discord.Guild) -> discord.Embed:
     raid_admins = settings.get("raid_control_user_ids", [])
     raid_teams = get_raid_teams(guild.id)
     scheduling_channel_id = settings.get("scheduling_channel_id")
-    raid_weekdays = settings.get("raid_weekdays", [2, 6])
+    raid_weekdays = settings.get("raid_weekdays_by_type", {})
 
     raid_admin_text = (
         "\n".join(f"• <@{user_id}>" for user_id in raid_admins)
@@ -42,9 +43,10 @@ def build_guild_config_embed(guild: discord.Guild) -> discord.Embed:
     scheduling_channel_text = (
         f"<#{scheduling_channel_id}>" if scheduling_channel_id else "-"
     )
-    raid_days_text = ", ".join(
-        WEEKDAY_LABELS.get(int(day), str(day)) for day in raid_weekdays
-    )
+    raid_days_text = []
+    for raid_type, (name, _) in RAID_TYPES.items():
+        days = ", ".join(WEEKDAY_LABELS[day] for day in raid_weekdays.get(raid_type, []))
+        raid_days_text.append(f"**{name}** · {days or 'No days configured'}")
 
     embed = build_panel_embed(
         title=f"Setup — {guild.name}",
@@ -59,7 +61,7 @@ def build_guild_config_embed(guild: discord.Guild) -> discord.Embed:
     embed.add_field(name="Raid Teams", value="\n".join(team_lines), inline=False)
     embed.add_field(
         name="Scheduling",
-        value=f"{scheduling_channel_text}\nRaid days: {raid_days_text}",
+        value="\n".join([scheduling_channel_text, *raid_days_text]),
         inline=False,
     )
 

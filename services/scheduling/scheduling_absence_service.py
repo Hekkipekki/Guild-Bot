@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from data.scheduling_store import get_panel, load_scheduling, save_scheduling
+from data.scheduling_store import get_panel, get_panel_absences, load_scheduling, save_scheduling
 
 
 def remove_user_absences(
@@ -10,6 +10,7 @@ def remove_user_absences(
     panel_id: str,
     *,
     user_id: int | str,
+    raid_type: str | None = None,
     future_only: bool = True,
 ) -> int:
     """Remove a user's saved scheduling absences.
@@ -23,7 +24,7 @@ def remove_user_absences(
     if not panel:
         return 0
 
-    absences = panel.setdefault("absences", {})
+    absences = get_panel_absences(panel, raid_type)
     wanted_user_id = str(user_id)
     today_iso = date.today().isoformat()
     removed = 0
