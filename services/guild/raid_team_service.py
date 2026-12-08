@@ -1,0 +1,86 @@
+from uuid import uuid4
+
+from data.guild_settings_store import get_guild_settings, update_guild_settings
+
+
+DEFAULT_RAID_TEAM_ID = "default"
+OPEN_RAID_TEAM_ID = "open"
+OPEN_RAID_TEAM_NAME = "Open signup"
+MAX_TEAM_NAME_LENGTH = 70
+
+
+def _teams_from_settings(settings: dict) -> dict:
+    saved_teams = settings.get("raid_teams") or {}
+    default_team = saved_teams.get(DEFAULT_RAID_TEAM_ID, {})
+    # Keep one source of truth for the default roster, including old settings.
+    default_members = list(dict.fromkeys(str(user_id) for user_id in settings["expected_players"]))
+    return {
+        DEFAULT_RAID_TEAM_ID: {
+            "name": default_team.get("name", "Default Raid Team"),
+            "member_ids": default_members,
+        },
+        **{team_id: team for team_id, team in saved_teams.items() if team_id != DEFAULT_RAID_TEAM_ID},
+    }
+
+
+def get_raid_teams(guild_id: int) -> dict:
+    return _teams_from_settings(get_guild_settings(guild_id))
+
+
+def get_signup_raid_team(guild_id: int, team_id: str) -> dict | None:
+    if team_id == OPEN_RAID_TEAM_ID:
+        return {"name": OPEN_RAID_TEAM_NAME, "member_ids": []}
+    return get_raid_teams(guild_id).get(team_id)
+
+
+def save_raid_team_name(guild_id: int, name: str, team_id: str | None = None) -> str:
+    name = " ".join(name.split())
+    if not name or len(name) > MAX_TEAM_NAME_LENGTH:
+        raise ValueError(f"Enter a team name between 1 and {MAX_TEAM_NAME_LENGTH} characters.")
+
+    settings = get_guild_settings(guild_id)
+    teams = _teams_from_settings(settings)
+    if team_id is not None and team_id not in teams:
+        raise ValueError("This raid team could not be found.")
+    if name.casefold() == OPEN_RAID_TEAM_NAME.casefold() or any(
+        team["name"].casefold() == name.casefold() and existing_id != team_id
+        for existing_id, team in teams.items()
+    ):
+        raise ValueError("That team name is already in use.")
+
+    team_id = team_id or uuid4().hex
+    saved_teams = dict(settings.get("raid_teams") or {})
+    team = dict(saved_teams.get(team_id, {}))
+    team.setdefault("member_ids", [])
+    team["name"] = name
+    if team_id == DEFAULT_RAID_TEAM_ID:
+        team.pop("member_ids")
+    saved_teams[team_id] = team
+    update_guild_settings(guild_id, {"raid_teams": saved_teams})
+    return team_id
+
+
+def update_raid_team_members(
+    guild_id: int, team_id: str, member_ids: list[int], *, remove: bool,
+) -> int:
+    settings = get_guild_settings(guild_id)
+    team = _teams_from_settings(settings).get(team_id)
+    if team is None:
+        raise ValueError("This raid team could not be found.")
+
+    current = team["member_ids"]
+    selected = list(dict.fromkeys(str(user_id) for user_id in member_ids))
+    if remove:
+        removed = set(selected)
+        updated = [user_id for user_id in current if user_id not in removed]
+    else:
+        updated = list(dict.fromkeys([*current, *selected]))
+
+    if updated != current:
+        if team_id == DEFAULT_RAID_TEAM_ID:
+            update_guild_settings(guild_id, {"expected_players": updated})
+        else:
+            saved_teams = dict(settings.get("raid_teams") or {})
+            saved_teams[team_id] = {**team, "member_ids": updated}
+            update_guild_settings(guild_id, {"raid_teams": saved_teams})
+    return abs(len(current) - len(updated))

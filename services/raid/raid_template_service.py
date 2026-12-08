@@ -19,6 +19,7 @@ def save_template(guild_id: int, template_name: str, raid_data: dict) -> bool:
     template = {
         "name": name,
         "raid_type": raid_data.get("raid_type"),
+        "raid_team_id": raid_data.get("raid_team_id"),
         "title": raid_data.get("title", "New Raid Signup"),
         "description": raid_data.get("description", ""),
         "leader": raid_data.get("leader", ""),
@@ -49,6 +50,7 @@ def overwrite_template(guild_id: int, template_name: str, raid_data: dict) -> bo
                 {
                     "name": name,
                     "raid_type": raid_data.get("raid_type"),
+                    "raid_team_id": raid_data.get("raid_team_id"),
                     "title": raid_data.get("title", "New Raid Signup"),
                     "description": raid_data.get("description", ""),
                     "leader": raid_data.get("leader", ""),
@@ -109,6 +111,7 @@ def build_raid_data_from_template(
 
     return {
         "raid_type": template.get("raid_type"),
+        "raid_team_id": template.get("raid_team_id"),
         "title": template.get("title", "New Raid Signup"),
         "description": template.get("description", ""),
         "leader": template.get("leader", ""),

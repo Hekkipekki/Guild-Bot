@@ -6,12 +6,12 @@ from utils.emoji_helpers import parse_button_emoji
 from utils.ui_timing import RAID_CONTROL_AUTO_DELETE_SECONDS
 from views.guild_admin.guild_admin_manage_views import (
     RaidAdminManageChoiceView,
-    RaidTeamManageChoiceView,
     WeakAurasChannelManageView,
     SchedulingChannelManageView,
     SignupThemeManageView,
 )
 from views.guild_admin.setup_validation_view import open_setup_validation
+from views.guild_admin.raid_team_views import open_raid_teams
 from utils.panel_helpers import safe_panel_edit
 
 
@@ -35,18 +35,13 @@ class RaidAdminsSetupButton(discord.ui.Button):
 class RaidTeamSetupButton(discord.ui.Button):
     def __init__(self):
         super().__init__(
-            label="Raid Team",
+            label="Raid Teams",
             style=discord.ButtonStyle.secondary,
             row=0,
         )
 
     async def callback(self, interaction: discord.Interaction):
-        await safe_panel_edit(
-            interaction,
-            content="Manage raid team.",
-            embed=None,
-            view=RaidTeamManageChoiceView(),
-        )
+        await open_raid_teams(interaction)
 
 
 class SignupThemeSetupButton(discord.ui.Button):

@@ -25,6 +25,7 @@ from views.raid_builder.raid_builder_selects import (
     RaidChannelSelect,
     RaidTypeSelect,
 )
+from views.raid_builder.raid_team_select_view import ChooseRaidTeamButton
 
 
 class RaidStartView(discord.ui.View):
@@ -114,6 +115,8 @@ class RaidBuilderView(discord.ui.View):
         self.add_item(
             EditLeaderButton(raid_data)
         )
+
+        self.add_item(ChooseRaidTeamButton(raid_data, existing_template_name))
 
         self.add_item(
             EditDateButton(raid_data)

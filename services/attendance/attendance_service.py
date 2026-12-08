@@ -40,14 +40,6 @@ def _get_signup_for_raid(raid_id: int | str) -> dict[str, Any] | None:
     return find_message_signup(data, str(raid_id))
 
 
-def _get_expected_players_for_raid(raid_id: int | str) -> list[str]:
-    signup = _get_signup_for_raid(raid_id)
-    if not signup:
-        return []
-
-    return [str(user_id) for user_id in signup.get("expected_players", [])]
-
-
 def _build_auto_no_sign_player(user_id: int | str) -> dict[str, Any]:
     key = str(user_id)
     return {
@@ -149,7 +141,14 @@ def sync_attendance_from_comp(
     data = load_attendance()
     record = get_or_create_attendance_record(data, raid_id)
 
-    expected_players = _get_expected_players_for_raid(raid_id)
+    signup = _get_signup_for_raid(raid_id)
+    if signup is None:
+        expected_players = record.get("expected_players", [])
+    else:
+        expected_players = [str(user_id) for user_id in signup.get("expected_players", [])]
+        if signup.get("raid_team_id"):
+            record["raid_team_id"] = signup["raid_team_id"]
+            record["raid_team_name"] = signup.get("raid_team_name")
 
     auto_players = derive_auto_snapshot_players(comp_data)
     auto_players = _add_expected_no_sign_players(

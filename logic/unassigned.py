@@ -2,6 +2,9 @@ def is_user_assigned(info: dict) -> bool:
     if not info:
         return False
 
+    if info.get("source") == "scheduling" and info.get("status") == "absence":
+        return True
+
     spec = info.get("spec")
     role = info.get("role")
     status = info.get("status")

@@ -5,8 +5,6 @@ from services.guild.guild_settings_service import (
     VALID_SIGNUP_THEMES,
     add_raid_control_user,
     remove_raid_control_user,
-    add_expected_player,
-    remove_expected_player,
     get_hidden_weakaura_items,
     get_raid_weekdays,
     set_hidden_weakaura_items,
@@ -64,13 +62,11 @@ class BackToSetupButton(discord.ui.Button):
 
 
 class PendingUserSelect(discord.ui.UserSelect):
-    def __init__(self, *, target: str, mode: str):
-        self.target = target
+    def __init__(self, *, mode: str):
         self.mode = mode
-        noun = "raid admins / leaders" if target == "admins" else "raid team members"
         action = "add" if mode == "add" else "remove"
         super().__init__(
-            placeholder=f"Select users to {action} as {noun}...",
+            placeholder=f"Select users to {action} as raid admins / leaders...",
             min_values=1,
             max_values=25,
             row=0,
@@ -117,33 +113,24 @@ class ConfirmUserSelectionButton(discord.ui.Button):
 
         changed = 0
         for user_id in view.selected_user_ids:
-            if view.target == "admins":
-                changed += int(
-                    add_raid_control_user(guild.id, user_id)
-                    if view.mode == "add"
-                    else remove_raid_control_user(guild.id, user_id)
-                )
-            else:
-                changed += int(
-                    add_expected_player(guild.id, user_id)
-                    if view.mode == "add"
-                    else remove_expected_player(guild.id, user_id)
-                )
+            changed += int(
+                add_raid_control_user(guild.id, user_id)
+                if view.mode == "add"
+                else remove_raid_control_user(guild.id, user_id)
+            )
 
-        label = "raid admins / leaders" if view.target == "admins" else "raid team"
         await _return_to_setup_overview(
             interaction,
-            content=f"✅ Updated {label}. Changed {changed} user(s).",
+            content=f"✅ Updated raid admins / leaders. Changed {changed} user(s).",
         )
 
 
 class ConfirmUserSelectionView(discord.ui.View):
-    def __init__(self, *, target: str, mode: str):
+    def __init__(self, *, mode: str):
         super().__init__(timeout=120)
-        self.target = target
         self.mode = mode
         self.selected_user_ids: list[int] = []
-        self.add_item(PendingUserSelect(target=target, mode=mode))
+        self.add_item(PendingUserSelect(mode=mode))
         self.add_item(ConfirmUserSelectionButton())
         self.add_item(BackToSetupButton(row=1))
 
@@ -215,7 +202,7 @@ class RaidAdminManageChoiceView(discord.ui.View):
             interaction,
             content="Select users, then click Confirm.",
             embed=None,
-            view=ConfirmUserSelectionView(target="admins", mode="add"),
+            view=ConfirmUserSelectionView(mode="add"),
         )
 
     @discord.ui.button(label="Remove Leader", style=discord.ButtonStyle.secondary, row=0)
@@ -224,39 +211,7 @@ class RaidAdminManageChoiceView(discord.ui.View):
             interaction,
             content="Select users, then click Confirm.",
             embed=None,
-            view=ConfirmUserSelectionView(target="admins", mode="remove"),
-        )
-
-    @discord.ui.button(
-        label="Back",
-        emoji=parse_button_emoji("leave"),
-        style=discord.ButtonStyle.secondary,
-        row=0,
-    )
-    async def back(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await _return_to_setup_overview(interaction)
-
-
-class RaidTeamManageChoiceView(discord.ui.View):
-    def __init__(self):
-        super().__init__(timeout=120)
-
-    @discord.ui.button(label="Add Raid Member", style=discord.ButtonStyle.secondary, row=0)
-    async def add_team(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await safe_panel_edit(
-            interaction,
-            content="Select users, then click Confirm.",
-            embed=None,
-            view=ConfirmUserSelectionView(target="team", mode="add"),
-        )
-
-    @discord.ui.button(label="Remove Raid Member", style=discord.ButtonStyle.secondary, row=0)
-    async def remove_team(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await safe_panel_edit(
-            interaction,
-            content="Select users, then click Confirm.",
-            embed=None,
-            view=ConfirmUserSelectionView(target="team", mode="remove"),
+            view=ConfirmUserSelectionView(mode="remove"),
         )
 
     @discord.ui.button(

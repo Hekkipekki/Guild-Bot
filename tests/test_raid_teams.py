@@ -1,0 +1,122 @@
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+from data.guild_settings_store import update_guild_settings
+from data.signup_store import save_signups
+from logic.embed.signup_embed import build_signup_embed
+from logic.unassigned import get_unassigned_players
+from services.attendance.attendance_report_service import build_attendance_matrix
+from services.attendance.attendance_service import sync_attendance_from_comp
+from services.guild.raid_team_service import (
+    DEFAULT_RAID_TEAM_ID,
+    OPEN_RAID_TEAM_ID,
+    get_raid_teams,
+    save_raid_team_name,
+    update_raid_team_members,
+)
+from services.raid.raid_lifecycle_service import build_next_recurring_signup
+from services.raid.raid_template_service import build_raid_data_from_template, save_template
+from views.guild_admin.raid_team_views import RaidTeamMembersView, RaidTeamsView
+from views.raid_builder.raid_builder_helpers import build_signup_from_raid_data
+from views.raid_builder.raid_team_select_view import ChooseRaidTeamButton, SignupRaidTeamView
+
+
+class RaidTeamIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        directory = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch("data.guild_data.GUILDS_ROOT", Path(directory)))
+        self.guild_id = 123
+        update_guild_settings(self.guild_id, {"expected_players": [11, "12"]})
+
+    def test_multiple_teams_preserve_the_default_and_allow_shared_members(self):
+        hyjal = save_raid_team_name(self.guild_id, "  Hyjal Team  ")
+        onyxia = save_raid_team_name(self.guild_id, "Onyxia Team")
+        update_raid_team_members(self.guild_id, hyjal, [12, 21, 21], remove=False)
+        update_raid_team_members(self.guild_id, onyxia, [12, 31], remove=False)
+        update_raid_team_members(self.guild_id, hyjal, [21], remove=True)
+        save_raid_team_name(self.guild_id, "Hyjal Thursdays", hyjal)
+        update_raid_team_members(self.guild_id, DEFAULT_RAID_TEAM_ID, [13], remove=False)
+
+        teams = get_raid_teams(self.guild_id)
+        self.assertEqual(teams[DEFAULT_RAID_TEAM_ID]["member_ids"], ["11", "12", "13"])
+        self.assertEqual(teams[hyjal], {"name": "Hyjal Thursdays", "member_ids": ["12"]})
+        self.assertEqual(teams[onyxia]["member_ids"], ["12", "31"])
+        self.assertEqual(len(get_raid_teams(999)), 1)
+        with self.assertRaises(ValueError):
+            save_raid_team_name(self.guild_id, "HYJAL THURSDAYS")
+
+    def test_template_signup_recurring_raid_and_attendance_use_the_selected_team(self):
+        team_id = save_raid_team_name(self.guild_id, "Hyjal Team")
+        update_raid_team_members(self.guild_id, team_id, [21, 22], remove=False)
+        save_template(self.guild_id, "Thursday", {
+            "raid_team_id": team_id, "raid_type": "hyjal_summit", "is_recurring": True,
+            "recurring_interval_days": 7,
+        })
+        draft = build_raid_data_from_template(self.guild_id, 456, "Thursday", "2026-12-10")
+        self.assertEqual(draft["raid_team_id"], team_id)
+
+        with patch(
+            "services.scheduling.scheduling_signup_sync_service.get_scheduled_absences_for_date",
+            return_value={"11": {"reason": "Other team"}, "21": {"reason": "Away"}},
+        ):
+            ok, signup, error = build_signup_from_raid_data(self.guild_id, draft)
+
+        self.assertTrue(ok, error)
+        self.assertEqual(signup["expected_players"], ["21", "22"])
+        self.assertEqual(set(signup["users"]), {"21"})
+        self.assertEqual(get_unassigned_players(signup), ["22"])
+        embed = build_signup_embed("Thursday raid", "", signup)
+        self.assertIn("Hyjal Team", embed.description)
+
+        update_raid_team_members(self.guild_id, team_id, [23], remove=False)
+        next_signup = build_next_recurring_signup(signup, signup["start_ts"])
+        self.assertEqual(next_signup["raid_team_id"], team_id)
+        self.assertEqual(next_signup["expected_players"], ["21", "22", "23"])
+        self.assertEqual(signup["expected_players"], ["21", "22"])
+
+        save_signups({"1": signup}, guild_id=self.guild_id)
+        record = sync_attendance_from_comp(
+            raid_id="1", guild_id=self.guild_id, channel_id=456,
+            comp_message_id=None, comp_data={}, actor_user_id=None,
+        )
+        self.assertEqual(record["raid_team_id"], team_id)
+        self.assertEqual({player["user_id"] for player in build_attendance_matrix(self.guild_id)["players"]},
+                         {"21", "22"})
+
+    def test_open_signup_has_no_expected_roster(self):
+        ok, signup, error = build_signup_from_raid_data(self.guild_id, {
+            "raid_type": "barrow_deeps", "raid_team_id": OPEN_RAID_TEAM_ID,
+            "date": "2026-12-10", "time": "19:30", "channel_id": 456,
+        })
+        self.assertTrue(ok, error)
+        self.assertEqual(signup["expected_players"], [])
+        self.assertEqual(get_unassigned_players(signup), [])
+
+
+class RaidTeamViewTests(unittest.IsolatedAsyncioTestCase):
+    async def test_setup_and_raid_builder_expose_named_team_options(self):
+        teams = {
+            DEFAULT_RAID_TEAM_ID: {"name": "Default Raid Team", "member_ids": ["11"]},
+            "hyjal": {"name": "Hyjal Team", "member_ids": ["21", "22"]},
+        }
+        with patch("views.guild_admin.raid_team_views.get_raid_teams", return_value=teams):
+            setup = RaidTeamsView(123)
+        self.assertTrue(any(getattr(item, "label", "") == "Create Team" for item in setup.children))
+        self.assertEqual({option.value for option in setup.team_select.options}, {"default", "hyjal"})
+        self.assertEqual(RaidTeamMembersView("hyjal", remove=False).select_members.max_values, 25)
+
+        with patch("views.raid_builder.raid_team_select_view.get_raid_teams", return_value=teams):
+            picker = SignupRaidTeamView(123, {"raid_type": "hyjal_summit"}, None)
+        interaction = SimpleNamespace(guild=SimpleNamespace(id=123, name="Test Guild"))
+        with (
+            patch("views.raid_builder.raid_team_select_view.safe_panel_edit", new_callable=AsyncMock) as edit,
+            patch("views.raid_builder.raid_builder_helpers.get_signup_raid_team", return_value=teams["hyjal"]),
+        ):
+            await picker.select_signup_team(interaction, "hyjal")
+        view = edit.call_args.kwargs["view"]
+        team_button = next(item for item in view.children if isinstance(item, ChooseRaidTeamButton))
+        self.assertEqual(team_button.raid_data["raid_team_id"], "hyjal")
+        self.assertEqual(len(view.to_components()), 5)

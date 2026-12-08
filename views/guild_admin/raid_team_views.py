@@ -1,0 +1,134 @@
+import discord
+
+from logic.embed.raid_embed_limits import fit_raid_embed_fields
+from services.guild.raid_team_service import (
+    MAX_TEAM_NAME_LENGTH,
+    get_raid_teams,
+    save_raid_team_name,
+    update_raid_team_members,
+)
+from utils.embed_theme import build_panel_embed
+from utils.panel_helpers import safe_panel_edit, send_panel_error
+from views.guild_admin.guild_admin_manage_views import BackToSetupButton
+from views.raid_team_picker import RaidTeamPicker, raid_team_options
+
+
+async def open_raid_teams(interaction: discord.Interaction):
+    await safe_panel_edit(
+        interaction,
+        content="Select a team to manage its roster, or create a new team.",
+        view=RaidTeamsView(interaction.guild_id),
+    )
+
+
+async def open_raid_team(interaction: discord.Interaction, team_id: str):
+    team = get_raid_teams(interaction.guild_id).get(team_id)
+    if team is None:
+        await send_panel_error(interaction, "This raid team could not be found.")
+        return
+
+    embed = build_panel_embed(title=team["name"], description="Raid team roster")
+    members = team["member_ids"]
+    embed.add_field(
+        name=f"Members ({len(members)})",
+        value="\n".join(f"<@{user_id}>" for user_id in members) or "No members yet.",
+    )
+    fit_raid_embed_fields(embed)
+    await safe_panel_edit(
+        interaction, embed=embed, view=RaidTeamDetailView(team_id, team["name"]),
+    )
+
+
+class RaidTeamsView(RaidTeamPicker):
+    def __init__(self, guild_id: int):
+        super().__init__(raid_team_options(get_raid_teams(guild_id)), open_raid_team)
+        self.add_item(BackToSetupButton(row=2))
+
+    @discord.ui.button(label="Create Team", style=discord.ButtonStyle.success, row=2)
+    async def create_team(self, interaction: discord.Interaction, _button: discord.ui.Button):
+        await interaction.response.send_modal(RaidTeamNameModal())
+
+
+class RaidTeamNameModal(discord.ui.Modal):
+    def __init__(self, *, team_id: str | None = None, name: str = ""):
+        super().__init__(title="Rename Raid Team" if team_id else "Create Raid Team")
+        self.team_id = team_id
+        self.team_name = discord.ui.TextInput(
+            label="Team name", default=name or None, max_length=MAX_TEAM_NAME_LENGTH,
+        )
+        self.add_item(self.team_name)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            team_id = save_raid_team_name(interaction.guild_id, self.team_name.value, self.team_id)
+        except ValueError as error:
+            await send_panel_error(interaction, str(error))
+            return
+        await open_raid_team(interaction, team_id)
+
+
+class RaidTeamDetailView(discord.ui.View):
+    def __init__(self, team_id: str, name: str):
+        super().__init__(timeout=120)
+        self.team_id = team_id
+        self.name = name
+
+    async def _edit_members(self, interaction: discord.Interaction, *, remove: bool):
+        await safe_panel_edit(
+            interaction,
+            content="Select Discord members, then click Confirm.",
+            view=RaidTeamMembersView(self.team_id, remove=remove),
+        )
+
+    @discord.ui.button(label="Add Members", row=0)
+    async def add_members(self, interaction: discord.Interaction, _button: discord.ui.Button):
+        await self._edit_members(interaction, remove=False)
+
+    @discord.ui.button(label="Remove Members", row=0)
+    async def remove_members(self, interaction: discord.Interaction, _button: discord.ui.Button):
+        await self._edit_members(interaction, remove=True)
+
+    @discord.ui.button(label="Rename Team", row=0)
+    async def rename_team(self, interaction: discord.Interaction, _button: discord.ui.Button):
+        await interaction.response.send_modal(RaidTeamNameModal(team_id=self.team_id, name=self.name))
+
+    @discord.ui.button(label="Back to Teams", row=0)
+    async def back(self, interaction: discord.Interaction, _button: discord.ui.Button):
+        await open_raid_teams(interaction)
+
+
+class RaidTeamMembersView(discord.ui.View):
+    def __init__(self, team_id: str, *, remove: bool):
+        super().__init__(timeout=120)
+        self.team_id = team_id
+        self.remove = remove
+        self.member_ids: list[int] = []
+
+    @discord.ui.select(
+        cls=discord.ui.UserSelect, placeholder="Select Discord members…", max_values=25, row=0,
+    )
+    async def select_members(self, interaction: discord.Interaction, users: discord.ui.UserSelect):
+        self.member_ids = [member.id for member in users.values if self.remove or not member.bot]
+        action = "remove" if self.remove else "add"
+        await interaction.response.edit_message(
+            content=f"Selected {len(self.member_ids)} member(s) to {action}. Click Confirm.",
+            view=self,
+        )
+
+    @discord.ui.button(label="Confirm", style=discord.ButtonStyle.success, row=1)
+    async def confirm(self, interaction: discord.Interaction, _button: discord.ui.Button):
+        if not self.member_ids:
+            await send_panel_error(interaction, "Select at least one Discord member.")
+            return
+        try:
+            update_raid_team_members(
+                interaction.guild_id, self.team_id, self.member_ids, remove=self.remove,
+            )
+        except ValueError as error:
+            await send_panel_error(interaction, str(error))
+            return
+        await open_raid_team(interaction, self.team_id)
+
+    @discord.ui.button(label="Back", row=1)
+    async def back(self, interaction: discord.Interaction, _button: discord.ui.Button):
+        await open_raid_team(interaction, self.team_id)

@@ -79,10 +79,14 @@ def apply_scheduled_absences_to_signup(signup: dict) -> int:
         return 0
 
     users = signup.setdefault("users", {})
+    expected_players = {str(user_id) for user_id in signup.get("expected_players", [])}
+    linked_team = bool(signup.get("raid_team_id"))
     applied = 0
 
     for user_id, absence in scheduled_absences.items():
         user_id = str(user_id)
+        if linked_team and user_id not in expected_players and user_id not in users:
+            continue
 
         if user_id in users:
             _apply_absence_to_signup_entry(users[user_id], absence)

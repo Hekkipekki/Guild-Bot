@@ -9,6 +9,7 @@ from services.guild.guild_settings_service import (
     get_default_leader,
     get_default_description,
 )
+from services.guild.raid_team_service import DEFAULT_RAID_TEAM_ID, get_signup_raid_team
 from services.scheduling.scheduling_signup_sync_service import (
     apply_scheduled_absences_to_signup,
 )
@@ -53,6 +54,8 @@ def build_preview_embed(guild: discord.Guild, raid_data: dict) -> discord.Embed:
     date_str = raid_data.get("date", "-")
     time_str = raid_data.get("time", "-")
     channel_id = raid_data.get("channel_id")
+    team_id = raid_data.get("raid_team_id") or DEFAULT_RAID_TEAM_ID
+    team = get_signup_raid_team(guild.id, team_id)
 
     channel_text = f"<#{channel_id}>" if channel_id else "-"
 
@@ -68,6 +71,11 @@ def build_preview_embed(guild: discord.Guild, raid_data: dict) -> discord.Embed:
         inline=False,
     )
     embed.add_field(name="Description", value=description, inline=False)
+    embed.add_field(
+        name="Raid Team",
+        value=discord.utils.escape_markdown(team["name"]) if team else "Select a raid team",
+        inline=False,
+    )
     embed.add_field(name="Leader", value=leader, inline=False)
     embed.add_field(name="Date", value=date_str, inline=True)
     embed.add_field(name="Time", value=time_str, inline=True)
@@ -106,15 +114,19 @@ def build_signup_from_raid_data(
 
     start_ts = int(dt.timestamp())
 
-    signup = build_signup_payload(
-        guild_id=guild_id,
-        title=raid_data.get("title", "New Raid Signup"),
-        description=raid_data.get("description", ""),
-        leader=raid_data.get("leader", ""),
-        start_ts=start_ts,
-        channel_id=raid_data.get("channel_id"),
-        raid_type=raid_type,
-    )
+    try:
+        signup = build_signup_payload(
+            guild_id=guild_id,
+            title=raid_data.get("title", "New Raid Signup"),
+            description=raid_data.get("description", ""),
+            leader=raid_data.get("leader", ""),
+            start_ts=start_ts,
+            channel_id=raid_data.get("channel_id"),
+            raid_type=raid_type,
+            raid_team_id=raid_data.get("raid_team_id") or DEFAULT_RAID_TEAM_ID,
+        )
+    except ValueError as error:
+        return False, None, str(error)
 
     signup["is_recurring"] = bool(raid_data.get("is_recurring", False))
     signup["recurring_interval_days"] = raid_data.get("recurring_interval_days")
