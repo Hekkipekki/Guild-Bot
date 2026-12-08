@@ -11,6 +11,7 @@ from data.signup_store import find_message_signup, load_signups, save_signups
 from logic.embed.comp_embed import build_comp_embed
 from logic.player_specializations import spec_roles
 from services.comp.comp_message_service import post_comp_message
+from services.raid.raid_message_cleanup import clear_posted_comp
 from services.signup.signup_refresh_service import refresh_signup_message_by_id
 
 
@@ -143,7 +144,7 @@ def _add_signed_player(comp_data: dict, user_id: str, entry: dict) -> None:
 
     mentions = comp_data.setdefault("mentions", [])
     mention = f"<@{user_id}>"
-    if mention not in mentions:
+    if user_id.isdecimal() and mention not in mentions:
         mentions.append(mention)
 
     _add_to_status_bucket(comp_data, user_id, entry, "sign")
@@ -306,7 +307,8 @@ async def cancel_posted_comp(
 ) -> tuple[bool, str]:
     raid_key = str(raid_id)
 
-    data = load_signups()
+    guild_id = channel.guild.id
+    data = load_signups(guild_id)
     signup = find_message_signup(data, raid_key)
 
     if not signup:
@@ -325,16 +327,17 @@ async def cancel_posted_comp(
         except discord.HTTPException as e:
             return False, f"Could not delete comp message: {e}"
 
-    signup["comp_message_id"] = None
-    signup.pop("last_comp_data", None)
-    signup["attendance_snapshot_created"] = False
-    signup.pop("attendance_record_id", None)
+    data = load_signups(guild_id)
+    signup = find_message_signup(data, raid_key)
+    if signup:
+        if signup.get("comp_message_id") not in (comp_message_id, None):
+            return False, "The posted comp changed. Open the latest comp to cancel it."
+        clear_posted_comp(signup)
+        save_signups(data, guild_id)
 
-    save_signups(data)
-
-    attendance = load_attendance()
+    attendance = load_attendance(guild_id)
     if raid_key in attendance:
         del attendance[raid_key]
-        save_attendance(attendance)
+        save_attendance(attendance, guild_id)
 
     return True, "Comp cancelled. Attendance snapshot removed."

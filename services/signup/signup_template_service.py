@@ -1,6 +1,7 @@
 import random
 import time
-from config import FERAL_DRUID
+from config import CLASSES
+from logic.player_specializations import spec_choices
 
 
 FAKE_NAMES = [
@@ -48,92 +49,35 @@ def _note_for_status(status: str) -> str:
     return ""
 
 
-def build_fake_users() -> dict:
-    tanks = [
-        ("Warrior", "ProtectionWarrior", "Tank"),
-        ("Druid", FERAL_DRUID, "Tank"),
-        ("Paladin", "ProtectionPaladin", "Tank"),
+def is_fake_signup_user(user_id: str) -> bool:
+    return str(user_id).startswith("demo_")
+
+
+def build_fake_users(raid_size: int = 10) -> dict:
+    tanks, healers = {10: (2, 3), 20: (2, 4), 40: (4, 8)}[raid_size]
+    choices = [(wow_class, spec, role) for wow_class in CLASSES for spec, role in spec_choices(wow_class)]
+    by_role = {role: [choice for choice in choices if choice[2] == role]
+               for role in ("Tank", "Healer", "Melee", "Ranged")}
+    dps_count = raid_size - tanks - healers
+    melee_count = random.randint(1, dps_count - 1)
+    signed = [
+        ("sign", player)
+        for role, count in (("Tank", tanks), ("Healer", healers), ("Melee", melee_count),
+                            ("Ranged", dps_count - melee_count))
+        for player in random.choices(by_role[role], k=count)
     ]
-
-    healers = [
-        ("Paladin", "HolyPaladin", "Healer"),
-        ("Druid", "RestorationDruid", "Healer"),
-        ("Priest", "Discipline", "Healer"),
-        ("Priest", "HolyPriest", "Healer"),
-        ("Shaman", "RestorationShaman", "Healer"),
-    ]
-
-    dps = [
-        ("Warrior", "Arms", "Melee"),
-        ("Warrior", "Fury", "Melee"),
-        ("Druid", "Balance", "Ranged"),
-        ("Druid", FERAL_DRUID, "Melee"),
-        ("Paladin", "Retribution", "Melee"),
-        ("Priest", "Shadow", "Ranged"),
-        ("Mage", "Arcane", "Ranged"),
-        ("Mage", "Fire", "Ranged"),
-        ("Mage", "Frost", "Ranged"),
-        ("Warlock", "Affliction", "Ranged"),
-        ("Warlock", "Demonology", "Ranged"),
-        ("Warlock", "Destruction", "Ranged"),
-        ("Hunter", "Beast Mastery", "Ranged"),
-        ("Hunter", "Marksmanship", "Ranged"),
-        ("Hunter", "Survival", "Ranged"),
-        ("Rogue", "Assassination", "Melee"),
-        ("Rogue", "Combat", "Melee"),
-        ("Rogue", "Subtlety", "Melee"),
-        ("Shaman", "Elemental", "Ranged"),
-        ("Shaman", "Enhancement", "Melee"),
-    ]
-
-    # Main test layout:
-    # 10 signed players:
-    # - 2 tanks
-    # - 3 healers
-    # - 5 DPS
-    #
-    # Extra status coverage:
-    # - 1 late + note
-    # - 1 tentative + note
-    # - 1 absence + note
-    # - 1 bench + note
-    tank_count = 2
-    healer_count = 3
-    dps_count = 5
-
-    selected_tanks = random.sample(tanks, k=tank_count)
-    selected_healers = random.sample(healers, k=healer_count)
-    selected_dps = random.sample(dps, k=dps_count)
-
-    selected_players = (
-        [("sign", player) for player in selected_tanks]
-        + [("sign", player) for player in selected_healers]
-        + [("sign", player) for player in selected_dps]
-    )
-
     extra_statuses = ["late", "tentative", "absence", "bench"]
-    extra_pool = random.sample(dps + healers + tanks, k=len(extra_statuses))
-
-    selected_players += list(zip(extra_statuses, extra_pool))
-
-    used_names = random.sample(FAKE_NAMES, k=len(selected_players))
-
-    users = {}
+    statuses = [*extra_statuses, random.choice(extra_statuses)]
+    players = [*signed, *((status, random.choice(choices)) for status in statuses)]
+    random.shuffle(players)
+    names = random.sample(FAKE_NAMES, len(FAKE_NAMES))
     now = time.time()
-
-    for i, (status, (player_class, spec, role)) in enumerate(selected_players):
-        fake_user_id = f"demo_{i}"
-        name = used_names[i]
-
-        users[fake_user_id] = {
-            "display_name": name,
-            "name": name,
-            "class": player_class,
-            "spec": spec,
-            "role": role,
-            "status": status,
-            "note": _note_for_status(status),
-            "timestamp": now + i,
+    users = {}
+    for index, (status, (wow_class, spec, role)) in enumerate(players):
+        cycle, name_index = divmod(index, len(names))
+        name = f"{names[name_index]} {cycle + 1}" if cycle else names[name_index]
+        users[f"demo_{index}"] = {
+            "display_name": name, "name": name, "class": wow_class, "spec": spec, "role": role,
+            "status": status, "note": _note_for_status(status), "timestamp": now + index,
         }
-
     return users

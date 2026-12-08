@@ -1,3 +1,5 @@
+from constants.raid_types import RAID_TYPES, raid_type_label
+from services.guild.raid_team_service import OPEN_RAID_TEAM_ID
 from services.guild.guild_settings_service import (
     get_default_leader,
     get_default_description,
@@ -37,14 +39,19 @@ def build_sunday_signup(guild_id: int, channel_id: int) -> dict:
     )
 
 
-def build_template_signup(guild_id: int, channel_id: int) -> dict:
-    leader, description = _get_defaults(guild_id)
-    return build_signup_payload(
+def build_template_signup(guild_id: int, channel_id: int, raid_type: str = "barrow_deeps") -> dict:
+    leader, _ = _get_defaults(guild_id)
+    _, size = RAID_TYPES[raid_type]
+    signup = build_signup_payload(
         guild_id=guild_id,
-        title="HC Progression - Template Preview",
-        description="Visual preview with fake raid roster",
+        title=f"{raid_type_label(raid_type)} — Test Signup",
+        description="Test raid with a fictional roster. You can try the signup and comp controls here.",
         leader=leader,
         start_ts=next_weekday(2, 19, 30),
         channel_id=channel_id,
-        users=build_fake_users(),
+        users=build_fake_users(size),
+        raid_type=raid_type,
+        raid_team_id=OPEN_RAID_TEAM_ID,
     )
+    signup.update(reminders_disabled=True, reminders_disabled_reason="test_signup")
+    return signup

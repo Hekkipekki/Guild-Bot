@@ -15,6 +15,8 @@ def get_summary_icons() -> dict:
         "absence": summary_icons.get("Absence", "🚫"),
         "signups": summary_icons.get("Signups", "👥"),
         "dps": summary_icons.get("DPS", "⚔️"),
+        "melee": summary_icons.get("Melee", "⚔️"),
+        "ranged": summary_icons.get("Ranged", "🏹"),
         "tank": summary_icons.get("Tank", "🛡️"),
         "healer": summary_icons.get("Healer", "➕"),
         "tentative": summary_icons.get("Tentative", "❔"),

@@ -71,10 +71,12 @@ class RaidDraft:
             same_template_team = self.template_name and (
                 self.data.get("raid_team_id") or DEFAULT_RAID_TEAM_ID
             ) == team_id and self.applied_team_id is None
-            if not (same_template_team and self.data.get("description")):
-                self.data["description"] = (
-                    team.get("description") or get_default_description(self.guild_id) or "Raid signup"
-                )
+            if not (same_template_team and self.data.get("description") not in (None, "", "Raid signup")):
+                description = team.get("description") or get_default_description(self.guild_id)
+                if description:
+                    self.data["description"] = description
+                else:
+                    self.data.pop("description", None)
             self.data["leader"] = default_raid_leader(self.guild_id, team)
             self.applied_team_id = team_id
         self.data["raid_team_id"] = team_id
@@ -94,9 +96,21 @@ def recurring_text(raid_data: dict) -> str:
     return "Yes"
 
 
+def raid_description(raid_data: dict, team: dict | None) -> str:
+    if "description" in raid_data:
+        return raid_data["description"] or ""
+    raid = raid_type_label(raid_data.get("raid_type")) or "the raid"
+    team_name = discord.utils.escape_markdown(team["name"]) if team else "Open signup"
+    start = raid_data.get("time")
+    when = f" at **{start} Stockholm time**" if start else ""
+    return (
+        f"Sign up with **{team_name}** for **{raid}**{when}. Come prepared. "
+        "If your plans change, update your attendance and let an officer or raid leader know."
+    )
+
+
 def build_preview_embed(guild: discord.Guild, raid_data: dict) -> discord.Embed:
     title = raid_title(raid_data)
-    description = raid_data.get("description", "") or "-"
     leader = raid_data.get("leader", "") or "-"
     date_str = raid_data.get("date", "-")
     time_str = raid_data.get("time", "-")
@@ -112,7 +126,7 @@ def build_preview_embed(guild: discord.Guild, raid_data: dict) -> discord.Embed:
         color=discord.Color.purple(),
     )
     embed.add_field(name="Title", value=title, inline=False)
-    embed.add_field(name="Description", value=description, inline=False)
+    embed.add_field(name="Description", value=raid_description(raid_data, team) or "—", inline=False)
     embed.add_field(
         name="Raid Team",
         value=discord.utils.escape_markdown(team["name"]) if team else "Select a raid team",
@@ -155,17 +169,19 @@ def build_signup_from_raid_data(
         return False, None, f"Invalid date/time: {e}"
 
     start_ts = int(dt.timestamp())
+    team_id = raid_data.get("raid_team_id") or DEFAULT_RAID_TEAM_ID
+    team = get_signup_raid_team(guild_id, team_id) if "description" not in raid_data else None
 
     try:
         signup = build_signup_payload(
             guild_id=guild_id,
             title=raid_title(raid_data),
-            description=raid_data.get("description", ""),
+            description=raid_description(raid_data, team),
             leader=raid_data.get("leader", ""),
             start_ts=start_ts,
             channel_id=raid_data.get("channel_id"),
             raid_type=raid_type,
-            raid_team_id=raid_data.get("raid_team_id") or DEFAULT_RAID_TEAM_ID,
+            raid_team_id=team_id,
         )
     except ValueError as error:
         return False, None, str(error)

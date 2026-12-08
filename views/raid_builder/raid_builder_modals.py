@@ -3,11 +3,11 @@ from collections.abc import Awaitable, Callable
 import discord
 
 from constants.raid_types import raid_type_label
-from services.guild.raid_team_service import MAX_TEAM_DESCRIPTION_LENGTH
+from services.guild.raid_team_service import MAX_TEAM_DESCRIPTION_LENGTH, get_signup_raid_team
 from services.raid.raid_template_service import save_template
 from utils.panel_helpers import send_panel_error
 from utils.ui_timing import RAID_BUILDER_PANEL_AUTO_DELETE_SECONDS
-from views.raid_builder.raid_builder_helpers import MAX_TITLE_LENGTH, RaidDraft, raid_title, raid_title_suffix
+from views.raid_builder.raid_builder_helpers import MAX_TITLE_LENGTH, RaidDraft, raid_description, raid_title, raid_title_suffix
 from views.raid_builder.raid_builder_steps import RaidStep, save_step_value
 
 
@@ -68,6 +68,8 @@ async def show_raid_text_edit(interaction: discord.Interaction, draft: RaidDraft
         )
     elif field == "description":
         title = "Edit Raid Description"
+        team = get_signup_raid_team(draft.guild_id, draft.data.get("raid_team_id"))
+        value = raid_description(draft.data, team)
         text = discord.ui.TextInput(
             label="Description", style=discord.TextStyle.paragraph, required=False,
             default=value[:MAX_TEAM_DESCRIPTION_LENGTH] or None, max_length=MAX_TEAM_DESCRIPTION_LENGTH,

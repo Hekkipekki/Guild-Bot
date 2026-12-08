@@ -150,6 +150,10 @@ class RaidStepView(discord.ui.View):
             template = discord.ui.Button(label="Use Template", row=1)
             template.callback = self.open_templates
             self.add_item(template)
+        elif step == RaidStep.TIME:
+            manual = discord.ui.Button(label="Enter Time Manually", row=1)
+            manual.callback = self.enter_time
+            self.add_item(manual)
         add_step_navigation(self, draft, step, editing=editing, row=1)
 
     def build_options(self) -> list[discord.SelectOption]:
@@ -164,9 +168,7 @@ class RaidStepView(discord.ui.View):
         if self.step == RaidStep.TIME:
             current = self.draft.data.get("time")
             times = sorted({*TIME_OPTIONS, current} if current else TIME_OPTIONS)
-            return [discord.SelectOption(label=value, value=value, default=value == current) for value in times] + [
-                discord.SelectOption(label="Enter time manually", value="manual"),
-            ]
+            return [discord.SelectOption(label=value, value=value, default=value == current) for value in times]
 
         interval = self.draft.data.get("recurring_interval_days") if self.draft.data.get("is_recurring") else None
         return [
@@ -191,6 +193,11 @@ class RaidStepView(discord.ui.View):
         await safe_panel_edit(
             interaction, content="Select a saved raid template.", view=RaidTemplateView(self.draft),
         )
+
+    async def enter_time(self, interaction: discord.Interaction):
+        from views.raid_builder.raid_builder_modals import show_manual_step
+
+        await show_manual_step(interaction, self.draft, RaidStep.TIME, editing=self.editing)
 
 
 async def save_step_value(

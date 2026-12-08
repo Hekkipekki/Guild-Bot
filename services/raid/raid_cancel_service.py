@@ -9,7 +9,6 @@ from data.signup_store import (
     find_message_signup,
     load_signups,
     remove_signup_by_message_id,
-    save_signups,
 )
 from services.raid.raid_lifecycle_service import (
     build_next_recurring_signup,
@@ -80,14 +79,14 @@ async def _delete_message_if_exists(channel, message_id: int | str | None) -> bo
         return False
 
 
-def _remove_attendance_record(raid_id: str) -> None:
-    attendance = load_attendance()
+def _remove_attendance_record(raid_id: str, guild_id: int) -> None:
+    attendance = load_attendance(guild_id)
 
     if raid_id not in attendance:
         return
 
     del attendance[raid_id]
-    save_attendance(attendance)
+    save_attendance(attendance, guild_id)
 
 
 async def cancel_signup_raid(
@@ -128,9 +127,6 @@ async def cancel_signup_raid(
         if not next_message_id:
             return False, "Could not create the next recurring raid. The current raid was not cancelled."
 
-        data[str(next_message_id)] = next_signup
-        save_signups(data)
-
     title = signup.get("title") or "Raid"
     user_ids = _get_notify_user_ids(signup)
     mentions = " ".join(f"<@{user_id}>" for user_id in user_ids)
@@ -155,16 +151,13 @@ async def cancel_signup_raid(
         ),
     )
 
+    remove_signup_by_message_id(raid_key, guild.id)
+    _remove_attendance_record(raid_key, guild.id)
+
     await _delete_message_if_exists(channel, signup.get("missing_reminder_message_id"))
     await _delete_message_if_exists(channel, signup.get("signed_reminder_message_id"))
     await _delete_message_if_exists(channel, signup.get("comp_message_id"))
     await _delete_message_if_exists(channel, raid_key)
-
-    removed = remove_signup_by_message_id(raid_key)
-    if not removed:
-        return False, "Discord messages were handled, but the JSON signup entry could not be removed."
-
-    _remove_attendance_record(raid_key)
 
     if next_message_id:
         return True, "Raid cancelled and next recurring raid planned."

@@ -5,7 +5,7 @@ import time
 import discord
 from discord.ext import commands, tasks
 
-from data.signup_store import load_signups, save_signups
+from data.signup_store import load_signups, remove_signup_by_message_id
 from services.attendance.attendance_service import sync_attendance_from_comp
 from services.raid.raid_lifecycle_service import (
     build_next_recurring_signup,
@@ -123,17 +123,8 @@ class RaidLifecycleCog(commands.Cog):
         data = load_signups()
         now_ts = int(time.time())
 
-        changed = False
-        raid_ids_to_remove: list[str] = []
-        guild_ids_to_sync: set[str] = set()
-
         for raid_id, signup in list(data.items()):
             raid_id = str(raid_id)
-
-            if not isinstance(signup, dict):
-                raid_ids_to_remove.append(raid_id)
-                changed = True
-                continue
 
             if not is_signup_due_for_lifecycle(signup, now_ts):
                 continue
@@ -167,29 +158,14 @@ class RaidLifecycleCog(commands.Cog):
                     print(f"[Lifecycle] Failed to create next recurring signup for {raid_id}")
                     continue
 
-                data[str(new_message_id)] = next_signup
-                changed = True
-
                 print(
                     f"[Lifecycle] Created next recurring raid {new_message_id} "
                     f"from old raid {raid_id}"
                 )
 
-            await _delete_old_raid_messages(self.bot, raid_id, signup)
-            raid_ids_to_remove.append(raid_id)
-
-            guild_id = signup.get("guild_id")
-            if guild_id not in (None, "", 0):
-                guild_ids_to_sync.add(str(guild_id))
-
-        for raid_id in raid_ids_to_remove:
-            if raid_id in data:
-                del data[raid_id]
-                changed = True
+            if remove_signup_by_message_id(raid_id, signup.get("guild_id")):
                 print(f"[Lifecycle] Removed old signup entry {raid_id} from signups.json")
-
-        if changed:
-            save_signups(data, sync_guild_ids=guild_ids_to_sync)
+            await _delete_old_raid_messages(self.bot, raid_id, signup)
 
     @lifecycle_loop.before_loop
     async def before_lifecycle_loop(self):

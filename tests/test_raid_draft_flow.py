@@ -17,7 +17,7 @@ from services.raid.raid_lifecycle_service import build_next_recurring_signup
 from views.raid_builder.raid_builder_helpers import RaidDraft, SWEDEN_TZ
 from views.raid_builder.raid_builder_steps import RaidChannelSelect, RaidStep, apply_step_value
 from views.raid_builder.raid_builder_view import RaidBuilderView
-from views.raid_builder.raid_date_picker import RaidDateButton, RaidDatePickerView
+from views.raid_builder.raid_date_picker import RaidDatePickerView, RaidWeekSelect
 from views.signup.comp.comp_control_view import CompControlView, OpenCompSpecButton
 from views.signup.comp.comp_spec_view import CompSpecView
 
@@ -62,19 +62,22 @@ class RaidDraftFlowTests(unittest.IsolatedAsyncioTestCase):
                 await select.callback(interaction)
             calendar = step_edit.call_args.kwargs["view"]
             self.assertIsInstance(calendar, RaidDatePickerView)
-            dates = [item.raid_date for item in calendar.children if isinstance(item, RaidDateButton)]
-            self.assertEqual(len(dates), 14)
+            weeks = [item for item in calendar.children if isinstance(item, RaidWeekSelect)]
+            self.assertEqual(len(weeks), 2)
             today = datetime.now(SWEDEN_TZ).date()
-            self.assertEqual(dates, [(today + timedelta(days=index)).isoformat() for index in range(14)])
-            self.assertEqual([len(row["components"]) for row in calendar.to_components()], [4, 3, 4, 3, 3])
+            self.assertEqual(weeks[0].options[0].value, today.isoformat())
+            self.assertEqual(len(weeks[0].options), 7 - today.weekday())
+            self.assertEqual(len(weeks[1].options), 7)
+            self.assertEqual([len(row["components"]) for row in calendar.to_components()], [1, 1, 1, 3])
 
             await calendar.manual.callback(interaction)
             modal = interaction.response.send_modal.call_args.args[0]
             outside_calendar = (today + timedelta(days=30)).isoformat()
             await modal.on_value(interaction, outside_calendar)
             times = step_edit.call_args.kwargs["view"]
-            with patch.object(discord.ui.Select, "values", new_callable=PropertyMock, return_value=["19:30"]):
-                await times.select.callback(interaction)
+            manual_time = next(item for item in times.children if getattr(item, "label", None) == "Enter Time Manually")
+            await manual_time.callback(interaction)
+            await interaction.response.send_modal.call_args.args[0].on_value(interaction, "19:37")
 
             recurring = step_edit.call_args.kwargs["view"]
             with patch.object(discord.ui.Select, "values", new_callable=PropertyMock, return_value=["7"]):
@@ -84,6 +87,7 @@ class RaidDraftFlowTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(review.draft.data["leader"], "<@321>")
             self.assertEqual(review.draft.data["description"], "Bring consumables.")
             self.assertEqual(review.draft.data["date"], outside_calendar)
+            self.assertEqual(review.draft.data["time"], "19:37")
 
             await review.edit_title.callback(interaction)
             await interaction.response.send_modal.call_args.args[0].on_value(interaction, "Progression")

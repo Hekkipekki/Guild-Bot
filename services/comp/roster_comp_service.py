@@ -198,7 +198,7 @@ def _build_comp_payload(
         "absence_players": absence_players,
         "selected_players": comp["selected"],
         "signed_players": signed_players,
-        "mentions": [f"<@{user_id}>" for user_id, _ in comp["selected"]],
+        "mentions": [f"<@{user_id}>" for user_id, _ in comp["selected"] if user_id.isdecimal()],
         "comp_label": comp["label"],
         "role_targets": comp["role_targets"],
         "bench_choice_steps": bench_choice_steps,

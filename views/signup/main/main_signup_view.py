@@ -1,6 +1,7 @@
 import discord
 
 from views.signup.main.status_buttons import SignupStatusButton
+from views.signup.comp.signup_comp_button import SignupCompButton
 from views.signup.main.class_dropdown import ClassDropdown
 from views.signup.raid_control.raid_control_button import RaidControlButton
 
@@ -61,3 +62,4 @@ class SignupView(discord.ui.View):
                 row=1,
             )
         )
+        self.add_item(SignupCompButton(self.raid_id))

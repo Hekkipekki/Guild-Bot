@@ -150,7 +150,8 @@ def sync_attendance_from_comp(
             record["raid_team_id"] = signup["raid_team_id"]
             record["raid_team_name"] = signup.get("raid_team_name")
 
-    auto_players = derive_auto_snapshot_players(comp_data)
+    auto_players = {user_id: player for user_id, player in derive_auto_snapshot_players(comp_data).items()
+                    if not user_id.startswith("demo_")}
     auto_players = _add_expected_no_sign_players(
         auto_players=auto_players,
         expected_players=expected_players,

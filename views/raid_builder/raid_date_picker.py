@@ -7,18 +7,22 @@ from views.raid_builder.raid_builder_helpers import RaidDraft, SWEDEN_TZ
 from views.raid_builder.raid_builder_steps import RaidStep, add_step_navigation, save_step_value
 
 
-class RaidDateButton(discord.ui.Button):
-    def __init__(self, raid_date: date, selected: str | None, row: int):
-        self.raid_date = raid_date.isoformat()
+class RaidWeekSelect(discord.ui.Select):
+    def __init__(self, week_start: date, first_available: date, selected: str | None, row: int):
+        end = week_start + timedelta(days=6)
+        dates = [first_available + timedelta(days=offset) for offset in range((end - first_available).days + 1)]
         super().__init__(
-            label=f"{raid_date:%a %d %b}",
-            style=discord.ButtonStyle.primary if self.raid_date == selected else discord.ButtonStyle.secondary,
+            placeholder=f"Week {week_start.isocalendar().week} · {first_available:%d %b} – {end:%d %b}",
+            options=[
+                discord.SelectOption(label=f"{day:%A %d %B}", value=day.isoformat(), default=day.isoformat() == selected)
+                for day in dates
+            ],
             row=row,
         )
 
     async def callback(self, interaction: discord.Interaction):
         await save_step_value(
-            interaction, self.view.draft, RaidStep.DATE, self.raid_date, editing=self.view.editing,
+            interaction, self.view.draft, RaidStep.DATE, self.values[0], editing=self.view.editing,
         )
 
 
@@ -28,14 +32,16 @@ class RaidDatePickerView(discord.ui.View):
         self.draft = draft
         self.editing = editing
         today = datetime.now(SWEDEN_TZ).date()
-        self.date_range = f"{today:%d %b} – {today + timedelta(days=13):%d %b %Y}"
-        for offset in range(14):
-            week, day = divmod(offset, 7)
-            row = week * 2 + day // 4
-            self.add_item(RaidDateButton(today + timedelta(days=offset), draft.data.get("date"), row))
-        add_step_navigation(self, draft, RaidStep.DATE, editing=editing, row=4)
+        monday = today - timedelta(days=today.weekday())
+        next_monday = monday + timedelta(days=7)
+        self.date_range = f"{today:%d %b} – {monday + timedelta(days=13):%d %b %Y}"
+        selected = draft.data.get("date")
+        self.add_item(RaidWeekSelect(monday, today, selected, row=0))
+        self.add_item(discord.ui.Button(label="────────────────────", disabled=True, row=1))
+        self.add_item(RaidWeekSelect(next_monday, next_monday, selected, row=2))
+        add_step_navigation(self, draft, RaidStep.DATE, editing=editing, row=3)
 
-    @discord.ui.button(label="Enter Date Manually", row=4)
+    @discord.ui.button(label="Enter Date Manually", row=3)
     async def manual(self, interaction: discord.Interaction, _button: discord.ui.Button):
         from views.raid_builder.raid_builder_modals import show_manual_step
 

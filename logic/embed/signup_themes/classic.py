@@ -36,12 +36,12 @@ def _add_roster_columns(embed: discord.Embed, roles: dict, icons: dict) -> None:
 
     tank_and_healer = (
         f"{_player_lines(tanks)}\n\n"
-        f"**{icons['healer']} Healer ({len(healers)})**\n{_player_lines(healers)}"
+        f"**{icons['healer']} __Healer__ ({len(healers)})**\n{_player_lines(healers)}"
     )
     columns = (
-        (f"{icons['tank']} Tank ({len(tanks)})", tank_and_healer),
-        (f"⚔️ Melee ({len(dps['Melee'])})", _player_lines(dps["Melee"])),
-        (f"🏹 Ranged ({len(dps['Ranged'])})", _player_lines(dps["Ranged"])),
+        (f"{icons['tank']} __Tank__ ({len(tanks)})", tank_and_healer),
+        (f"{icons['melee']} __Melee__ ({len(dps['Melee'])})", _player_lines(dps["Melee"])),
+        (f"{icons['ranged']} __Ranged__ ({len(dps['Ranged'])})", _player_lines(dps["Ranged"])),
     )
     names = [name for name, _ in columns]
     chunks = [field_chunks(value) for _, value in columns]
@@ -83,7 +83,7 @@ def build_classic_signup_embed(title: str, description: str, signup: dict) -> di
     for label, value in zip(("Date", "Time", "Countdown"), time_values):
         embed.add_field(name=label, value=value, inline=True)
 
-    embed.add_field(name=BLANK, value=BLANK, inline=False)
+    embed.add_field(name="Signed Players", value=BLANK, inline=False)
     _add_roster_columns(embed, roles, icons)
 
     for label, key in (("Late", "late"), ("Tentative", "tentative"), ("Bench", "bench"), ("Absence", "absence")):

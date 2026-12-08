@@ -88,8 +88,9 @@ class RaidTypeTests(unittest.TestCase):
                 users["99"] = {"name": "AwayOne", "status": "absence"}
                 embed = build_signup_embed("Raid", "", {"raid_type": raid_type, "users": users})
                 tank, melee, ranged = embed.fields[7:10]
-                self.assertIn("Tank (1)", tank.name)
-                self.assertIn("Healer (1)", tank.value)
+                self.assertEqual(embed.fields[6].name, "Signed Players")
+                self.assertIn("__Tank__ (1)", tank.name)
+                self.assertIn("__Healer__ (1)", tank.value)
                 self.assertLess(tank.value.index("TankOne"), tank.value.index("HealerOne"))
                 self.assertIn("MeleeOne", melee.value)
                 self.assertIn(f"Ranged {size - 1}", ranged.value)
