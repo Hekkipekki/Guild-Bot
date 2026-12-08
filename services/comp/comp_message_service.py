@@ -3,13 +3,14 @@ import discord
 from data.signup_store import load_signups, save_signups, find_message_signup
 from logic.embed.comp_embed import build_comp_embed
 from services.attendance.attendance_service import sync_attendance_from_comp
+from services.comp.comp_description import comp_description
 from views.signup.comp.comp_message_view import CompMessageView
 
 
 def _apply_signup_metadata_to_comp_data(signup: dict, comp_data: dict) -> dict:
     updated = dict(comp_data)
     updated["title"] = signup.get("title", updated.get("title", "Raid Comp"))
-    updated["description"] = signup.get("description", updated.get("description", ""))
+    updated["description"] = comp_description(signup)
     updated["leader"] = signup.get("leader", updated.get("leader", ""))
     updated["start_ts"] = signup.get("start_ts", updated.get("start_ts"))
     return updated

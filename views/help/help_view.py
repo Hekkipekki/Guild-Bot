@@ -84,7 +84,7 @@ def build_raid_help_embed() -> discord.Embed:
             "Players sign up directly from the signup message.\n\n"
 
             "🎛️ __**Raid Control**__\n"
-            "Manage everything from the **Raid Control** button:\n"
+            "Open raid controls with the **⚙️** below the signup.\n"
             "• Edit raid\n"
             "• Build comp\n"
             "• Manage attendance\n\n"

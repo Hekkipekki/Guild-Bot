@@ -18,7 +18,7 @@ from views.raid_builder.raid_builder_helpers import RaidDraft, SWEDEN_TZ
 from views.raid_builder.raid_builder_steps import RaidChannelSelect, RaidStep, apply_step_value
 from views.raid_builder.raid_builder_view import RaidBuilderView
 from views.raid_builder.raid_date_picker import RaidDatePickerView, RaidWeekSelect
-from views.signup.comp.comp_control_view import CompControlView, OpenCompSpecButton
+from views.signup.comp.comp_control_view import ApplyCompActionButton, CompActionSelect, CompControlView
 from views.signup.comp.comp_spec_view import CompSpecView
 
 
@@ -146,14 +146,18 @@ class RaidDraftFlowTests(unittest.IsolatedAsyncioTestCase):
             guild_id=guild_id, channel=channel, response=SimpleNamespace(defer=AsyncMock()),
         )
         control = CompControlView("1", selected_user_id=user_id)
-        change = next(item for item in control.children if isinstance(item, OpenCompSpecButton))
+        action = next(item for item in control.children if isinstance(item, CompActionSelect))
         with (
             patch("views.signup.comp.comp_control_view.can_manage_raid_tools", return_value=True),
             patch("views.signup.comp.comp_spec_view.can_manage_raid_tools", return_value=True),
             patch("views.signup.comp.comp_spec_view.safe_panel_edit", new_callable=AsyncMock) as edit,
-            patch("views.signup.comp.comp_control_view.safe_panel_edit", new_callable=AsyncMock),
+            patch("views.signup.comp.comp_control_view.safe_panel_edit", new_callable=AsyncMock) as control_edit,
         ):
-            await change.callback(interaction)
+            with patch.object(CompActionSelect, "values", new_callable=PropertyMock, return_value=["change_spec"]):
+                await action.callback(interaction)
+            control = control_edit.call_args.kwargs["view"]
+            apply = next(item for item in control.children if isinstance(item, ApplyCompActionButton))
+            await apply.callback(interaction)
             spec_view = edit.call_args.kwargs["view"]
             self.assertIsInstance(spec_view, CompSpecView)
             self.assertIn("Feral Druid|Tank", [option.value for option in spec_view.select.options])

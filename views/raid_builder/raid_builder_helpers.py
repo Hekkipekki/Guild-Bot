@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 import discord
 
 from constants.raid_types import RAID_TYPES, raid_type_label
+from services.comp.comp_description import GENERATED_SIGNUP_GUIDANCE
 
 from services.guild.guild_settings_service import (
     get_default_leader,
@@ -104,8 +105,7 @@ def raid_description(raid_data: dict, team: dict | None) -> str:
     start = raid_data.get("time")
     when = f" at **{start} Stockholm time**" if start else ""
     return (
-        f"Sign up with **{team_name}** for **{raid}**{when}. Come prepared. "
-        "If your plans change, update your attendance and let an officer or raid leader know."
+        f"Sign up with **{team_name}** for **{raid}**{when}. {GENERATED_SIGNUP_GUIDANCE}"
     )
 
 

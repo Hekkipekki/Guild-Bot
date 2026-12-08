@@ -1,5 +1,6 @@
 from constants.raid_types import PARTY_SIZE, RAID_TYPES, raid_group_keys
 from data.signup_store import load_signups, find_message_signup
+from services.comp.comp_description import comp_description
 
 
 def _get_display_role(entry: dict) -> str:
@@ -187,7 +188,7 @@ def _build_comp_payload(
     return {
         "raid_id": str(raid_id),
         "title": signup.get("title", "Raid Comp"),
-        "description": signup.get("description", ""),
+        "description": comp_description(signup),
         "leader": signup.get("leader", ""),
         "start_ts": signup.get("start_ts"),
         "raid_type": raid_type,

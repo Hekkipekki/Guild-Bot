@@ -1,10 +1,10 @@
-import asyncio
 import discord
 
 from services.comp.comp_message_service import post_comp_message
-from utils.ui_timing import RAID_CONTROL_AUTO_DELETE_SECONDS, ERROR_MESSAGE_AUTO_DELETE_SECONDS
+from utils.ui_timing import RAID_CONTROL_AUTO_DELETE_SECONDS
 from utils.emoji_helpers import parse_spec_emoji
-from utils.discord_utils import delete_interaction_after
+from utils.panel_helpers import close_panel, safe_panel_edit, send_panel_error
+from utils.permissions import can_manage_raid_tools
 
 
 def _display_role(entry: dict) -> str:
@@ -75,7 +75,7 @@ def _consume_next_bench_step(comp_data: dict, benched_user_ids: set[str]) -> dic
     updated = dict(comp_data)
     updated["signed_players"] = signed_players
     updated["selected_players"] = selected_players
-    updated["mentions"] = [f"<@{user_id}>" for user_id, _ in selected_players]
+    updated["mentions"] = [f"<@{user_id}>" for user_id, _ in selected_players if str(user_id).isdecimal()]
     updated["group_1"] = group_1
     updated["group_2"] = group_2
     updated["bench_players"] = new_bench
@@ -96,6 +96,27 @@ def _build_step_prompt(step: dict) -> str:
     player_word = "player" if count == 1 else "players"
     return f"Select {count} {role} {player_word} to bench."
 
+
+async def continue_comp_build(interaction: discord.Interaction, comp_data: dict) -> bool:
+    if not can_manage_raid_tools(interaction):
+        await send_panel_error(interaction, "You do not have access to build this comp.")
+        return False
+
+    steps = comp_data.get("bench_choice_steps", [])
+    if steps:
+        await safe_panel_edit(interaction, content=_build_step_prompt(steps[0]), view=CompBenchView(comp_data))
+        return True
+
+    if interaction.channel is None:
+        await send_panel_error(interaction, "Could not find this channel.")
+        return False
+    await interaction.response.defer()
+    ok, message = await post_comp_message(interaction.channel, comp_data)
+    if not ok:
+        await send_panel_error(interaction, message or "Failed to post comp message.")
+        return False
+    await close_panel(interaction, message=message, delete_after=RAID_CONTROL_AUTO_DELETE_SECONDS)
+    return True
 
 class BenchSelect(discord.ui.Select):
     def __init__(self, comp_data: dict, step: dict):
@@ -124,51 +145,7 @@ class BenchSelect(discord.ui.Select):
         )
 
     async def callback(self, interaction: discord.Interaction):
-        try:
-            selected_ids = set(self.values)
-            updated_comp_data = _consume_next_bench_step(self.comp_data, selected_ids)
-            remaining_steps = updated_comp_data.get("bench_choice_steps", [])
-
-            if remaining_steps:
-                next_step = remaining_steps[0]
-                await safe_panel_edit(
-                    content=_build_step_prompt(next_step),
-                    view=CompBenchView(updated_comp_data),
-                )
-                return
-
-            ok, message = await post_comp_message(
-                interaction.channel,
-                updated_comp_data,
-            )
-
-            if not ok:
-                await safe_panel_edit(
-                    content=message,
-                    view=None,
-                )
-                asyncio.create_task(
-                    delete_interaction_after(interaction, ERROR_MESSAGE_AUTO_DELETE_SECONDS)
-                )
-                return
-
-            await safe_panel_edit(
-                content="Comp posted.",
-                view=None,
-            )
-            asyncio.create_task(
-                delete_interaction_after(interaction, RAID_CONTROL_AUTO_DELETE_SECONDS)
-            )
-
-        except Exception as e:
-            await safe_panel_edit(
-                content=f"Failed to post comp: {type(e).__name__}: {e}",
-                view=None,
-            )
-            asyncio.create_task(
-                delete_interaction_after(interaction, ERROR_MESSAGE_AUTO_DELETE_SECONDS)
-            )
-
+        await continue_comp_build(interaction, _consume_next_bench_step(self.comp_data, set(self.values)))
 
 class CompBenchView(discord.ui.View):
     def __init__(self, comp_data: dict):

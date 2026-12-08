@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import discord
 
-from services.raid.raid_control_service import get_players
-
 from constants.statuses import (
     SIGNUP_STATUS_SIGN,
     SIGNUP_STATUS_BENCH,
@@ -14,12 +12,16 @@ from constants.statuses import (
 )
 
 
+CHANGE_SPEC_ACTION = "change_spec"
+
+
 ACTION_VALUES = {
     SIGNUP_STATUS_SIGN: STATUS_LABELS[SIGNUP_STATUS_SIGN],
     SIGNUP_STATUS_BENCH: STATUS_LABELS[SIGNUP_STATUS_BENCH],
     SIGNUP_STATUS_LATE: STATUS_LABELS[SIGNUP_STATUS_LATE],
     SIGNUP_STATUS_TENTATIVE: STATUS_LABELS[SIGNUP_STATUS_TENTATIVE],
     SIGNUP_STATUS_ABSENCE: STATUS_LABELS[SIGNUP_STATUS_ABSENCE],
+    CHANGE_SPEC_ACTION: "Change Spec / Role",
     "remove": "Remove Signup",
 }
 
@@ -41,14 +43,13 @@ def _build_player_description(player: dict) -> str:
 
 
 def build_raid_control_player_options(
-    raid_id: str,
+    players: list[dict],
     *,
     selected_user_id: str | None = None,
 ) -> list[discord.SelectOption]:
-    players = get_players(raid_id)
     options: list[discord.SelectOption] = []
 
-    for player in players[:25]:
+    for player in players:
         user_id = str(player.get("user_id"))
 
         options.append(
@@ -89,18 +90,16 @@ def build_raid_control_action_options(
 class RaidControlPlayerSelect(discord.ui.Select):
     def __init__(
         self,
-        raid_id: str,
+        players: list[dict],
         *,
         selected_user_id: str | None = None,
     ):
-        self.raid_id = str(raid_id)
-
         super().__init__(
             placeholder="Select player...",
             min_values=1,
             max_values=1,
             options=build_raid_control_player_options(
-                self.raid_id,
+                players,
                 selected_user_id=selected_user_id,
             ),
             row=0,
@@ -140,3 +139,12 @@ class RaidControlActionSelect(discord.ui.Select):
             return
 
         await self.view.try_apply_action(interaction)
+
+
+class RaidControlPlayerPageButton(discord.ui.Button):
+    def __init__(self, *, label: str, offset: int, disabled: bool):
+        super().__init__(label=label, row=4, disabled=disabled)
+        self.offset = offset
+
+    async def callback(self, interaction: discord.Interaction):
+        await self.view.show_player_page(interaction, self.offset)

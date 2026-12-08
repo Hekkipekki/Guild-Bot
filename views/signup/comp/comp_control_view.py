@@ -21,6 +21,9 @@ from utils.ui_timing import (
 )
 
 
+CHANGE_SPEC_ACTION = "change_spec"
+
+
 async def _send_comp_control_error(
     interaction: discord.Interaction,
     message: str,
@@ -89,7 +92,7 @@ def build_comp_action_options(
             value=value,
             default=value == str(selected_action),
         )
-        for value, label in ACTION_LABELS.items()
+        for value, label in {**ACTION_LABELS, CHANGE_SPEC_ACTION: "Change Spec / Role"}.items()
     ]
 
 
@@ -165,6 +168,12 @@ class ApplyCompActionButton(discord.ui.Button):
             )
             return
 
+        if view.selected_action == CHANGE_SPEC_ACTION:
+            from views.signup.comp.comp_spec_view import open_comp_spec
+
+            await open_comp_spec(interaction, view)
+            return
+
         ok, message = await apply_comp_player_action(
             channel=interaction.channel,
             raid_id=view.raid_id,
@@ -217,25 +226,6 @@ class OpenRaidSettingsButton(discord.ui.Button):
             content="Raid settings",
             view=RaidSettingsView(self.view.raid_id),
         )
-
-
-class OpenCompSpecButton(discord.ui.Button):
-    def __init__(self):
-        super().__init__(label="Change Spec / Role", row=2)
-
-    async def callback(self, interaction: discord.Interaction):
-        if not can_manage_raid_tools(interaction):
-            await _send_comp_control_error(interaction, "You do not have access to comp control.")
-            return
-
-        view = self.view
-        if not view.selected_user_id:
-            await _send_comp_control_error(interaction, "Select a player first.")
-            return
-
-        from views.signup.comp.comp_spec_view import open_comp_spec
-
-        await open_comp_spec(interaction, view)
 
 
 class CloseCompControlButton(discord.ui.Button):
@@ -352,7 +342,6 @@ class CompControlView(discord.ui.View):
         )
 
         self.add_item(ApplyCompActionButton())
-        self.add_item(OpenCompSpecButton())
         self.add_item(OpenRaidSettingsButton())
         self.add_item(CloseCompControlButton())
         self.add_item(CancelCompButton())
@@ -367,6 +356,12 @@ class CompControlView(discord.ui.View):
                 offset=next_page_offset,
                 disabled=self.player_offset == last_page_offset,
             ))
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if can_manage_raid_tools(interaction):
+            return True
+        await _send_comp_control_error(interaction, "You do not have access to comp control.")
+        return False
 
     async def refresh_panel(
         self,

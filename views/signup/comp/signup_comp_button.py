@@ -5,9 +5,9 @@ from logic.embed.comp_embed import build_comp_embed
 from services.comp.raidforge_export import build_raidforge_comp_url
 
 
-class SignupCompButton(discord.ui.Button):
+class PostedCompPreviewButton(discord.ui.Button):
     def __init__(self, raid_id: str):
-        super().__init__(label="Comp", row=2, custom_id=f"signup_comp:{raid_id}")
+        super().__init__(label="Comp", row=0, custom_id=f"signup_comp:{raid_id}")
         self.raid_id = raid_id
 
     async def callback(self, interaction: discord.Interaction):

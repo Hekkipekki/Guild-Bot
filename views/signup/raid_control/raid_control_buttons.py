@@ -9,10 +9,6 @@ from views.ui_style import get_button_style
 
 from views.signup.raid_control.attendance_view import AttendanceView
 
-from views.signup.raid_control.raid_control_spec_view import (
-    RaidControlSpecPlayerView,
-)
-
 from views.signup.raid_control.raid_control_comp import (
     handle_post_comp,
 )
@@ -42,25 +38,6 @@ class OpenAttendanceButton(discord.ui.Button):
             interaction,
             content="Attendance control panel",
             view=AttendanceView(self.raid_id),
-        )
-
-
-class OpenSpecManagementButton(discord.ui.Button):
-    def __init__(self, raid_id: str):
-        super().__init__(
-            label="Change Spec",
-            emoji=parse_button_emoji("spec"),
-            style=get_button_style("raid_control.change_spec"),
-            row=2,
-        )
-
-        self.raid_id = str(raid_id)
-
-    async def callback(self, interaction: discord.Interaction):
-        await safe_panel_edit(
-            interaction,
-            content="Select a player to change spec.",
-            view=RaidControlSpecPlayerView(self.raid_id),
         )
 
 

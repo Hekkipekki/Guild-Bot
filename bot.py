@@ -34,7 +34,7 @@ EXTENSIONS = [
 ]
 
 
-def _register_persistent_views() -> None:
+def _register_persistent_views() -> dict | None:
     global _views_registered
 
     if _views_registered:
@@ -58,6 +58,44 @@ def _register_persistent_views() -> None:
             print(f"Failed to register CompMessageView for raid {raid_id}: {e}")
 
     _views_registered = True
+    return signups
+
+
+def _control_layout(rows: list[dict]) -> list[list[tuple[str | None, str | None]]]:
+    return [
+        [(item.get("custom_id"), item.get("label")) for item in row.get("components", [])]
+        for row in rows
+    ]
+
+
+async def _refresh_existing_raid_controls(signups: dict) -> None:
+    updated = 0
+    for raid_id, signup in signups.items():
+        try:
+            guild = bot.get_guild(int(signup["guild_id"]))
+            channel = guild.get_channel_or_thread(int(signup["channel_id"])) if guild else None
+        except (KeyError, TypeError, ValueError):
+            continue
+        if channel is None:
+            continue
+
+        messages = [(raid_id, SignupView)]
+        if signup.get("comp_message_id"):
+            messages.append((signup["comp_message_id"], CompMessageView))
+
+        for message_id, view_type in messages:
+            try:
+                message = await channel.fetch_message(int(message_id))
+                view = view_type(str(raid_id))
+                if _control_layout([row.to_dict() for row in message.components]) != _control_layout(view.to_components()):
+                    await message.edit(view=view)
+                    updated += 1
+            except discord.NotFound:
+                continue
+            except (discord.HTTPException, TypeError, ValueError) as error:
+                print(f"[Raid Controls] Could not update message {message_id}: {error}")
+    if updated:
+        print(f"[Raid Controls] Updated buttons on {updated} existing message(s).")
 
 
 async def _ensure_permanent_panels() -> None:
@@ -159,10 +197,12 @@ async def on_guild_join(guild: discord.Guild):
 
 @bot.event
 async def on_ready():
-    _register_persistent_views()
+    existing_signups = _register_persistent_views()
     await _sync_application_commands()
     await _sync_guild_names()
     await _ensure_permanent_panels()
+    if existing_signups:
+        await _refresh_existing_raid_controls(existing_signups)
 
     try:
         await bot.change_presence(

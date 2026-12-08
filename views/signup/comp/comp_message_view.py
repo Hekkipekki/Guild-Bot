@@ -6,7 +6,6 @@ import traceback
 import discord
 
 from utils.discord_utils import delete_interaction_after
-from utils.emoji_helpers import parse_button_emoji
 from utils.permissions import can_manage_raid_tools
 from utils.ui_timing import (
     ERROR_MESSAGE_AUTO_DELETE_SECONDS,
@@ -14,13 +13,13 @@ from utils.ui_timing import (
 )
 
 from utils.panel_helpers import send_panel_error
+from views.signup.comp.signup_comp_button import PostedCompPreviewButton
 
 
 class CompControlButton(discord.ui.Button):
     def __init__(self, raid_id: str):
         super().__init__(
-            label="Comp Control",
-            emoji=parse_button_emoji("config"),
+            emoji="⚙️",
             style=discord.ButtonStyle.secondary,
             custom_id=f"comp_control:{raid_id}",
             row=0,
@@ -72,6 +71,7 @@ class CompMessageView(discord.ui.View):
 
         self.raid_id = str(raid_id)
 
+        self.add_item(PostedCompPreviewButton(self.raid_id))
         self.add_item(
             CompControlButton(self.raid_id)
         )
