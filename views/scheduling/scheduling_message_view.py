@@ -42,6 +42,7 @@ class SchedulingReasonModal(discord.ui.Modal, title="Absence reason"):
             await send_panel_error(interaction, "Guild not found.")
             return
 
+        await interaction.response.defer()
         ok = add_absence(
             interaction.guild_id,
             self.panel_id,
@@ -55,7 +56,6 @@ class SchedulingReasonModal(discord.ui.Modal, title="Absence reason"):
             await send_panel_error(interaction, "Could not save absence. Reopen the raid's dates and try again.")
             return
 
-        await interaction.response.defer()
         refreshed, message = await refresh_scheduling_message(
             interaction.client, interaction.guild_id, self.panel_id,
         )
@@ -66,19 +66,42 @@ class SchedulingReasonModal(discord.ui.Modal, title="Absence reason"):
 
 
 class AbsenceDateSelect(discord.ui.Select):
-    def __init__(self, panel_id: str, raid_type: str, options: list[discord.SelectOption]):
+    def __init__(self, options: list[discord.SelectOption]):
         super().__init__(
             placeholder="Select the dates you will miss",
+            min_values=0,
             max_values=len(options),
             options=options,
             row=0,
         )
-        self.panel_id = panel_id
-        self.raid_type = raid_type
 
     async def callback(self, interaction: discord.Interaction):
+        view = self.view
+        view.selected_dates = list(self.values)
+        for option in self.options:
+            option.default = option.value in view.selected_dates
+        view.confirm_dates.disabled = not view.selected_dates
+        selected = ", ".join(option.label for option in self.options if option.default)
+        view.prompt = (
+            f"**{_raid_name(view.raid_type)}**\n"
+            f"Selected dates: {selected or 'None'}\n"
+            "Click **Confirm Dates** to enter a reason, then submit the form."
+        )
+        await interaction.response.edit_message(content=view.prompt, view=view)
+
+
+class ConfirmAbsenceDatesButton(discord.ui.Button):
+    def __init__(self, *, disabled: bool):
+        super().__init__(label="Confirm Dates", style=discord.ButtonStyle.success, row=1, disabled=disabled)
+
+    async def callback(self, interaction: discord.Interaction):
+        view = self.view
+        if view.raid_type is None or not view.selected_dates:
+            await send_panel_error(interaction, "Select at least one date first.")
+            return
+
         await interaction.response.send_modal(
-            SchedulingReasonModal(self.panel_id, self.raid_type, self.values),
+            SchedulingReasonModal(view.panel_id, view.raid_type, list(view.selected_dates)),
         )
 
 
@@ -121,13 +144,17 @@ class AbsenceView(discord.ui.View):
         self.guild_id = guild_id
         self.user_id = user_id
         self.raid_type = raid_type
+        self.selected_dates: list[str] = []
         self.prompt = f"**{_raid_name(raid_type)}**"
 
         if raid_type is not None:
             options = build_absence_options(guild_id, panel_id, user_id, raid_type)
             if options:
-                self.prompt += "\nSelect the dates you'll miss."
-                self.add_item(AbsenceDateSelect(panel_id, raid_type, options))
+                self.selected_dates = [option.value for option in options if option.default]
+                self.confirm_dates = ConfirmAbsenceDatesButton(disabled=not self.selected_dates)
+                self.prompt += "\nSelect the dates you'll miss, then click **Confirm Dates**."
+                self.add_item(AbsenceDateSelect(options))
+                self.add_item(self.confirm_dates)
             else:
                 self.prompt += "\nNo dates are available for this raid."
 

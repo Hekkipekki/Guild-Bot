@@ -149,7 +149,10 @@ def build_scheduling_embed(guild_id: int | str, panel_id: str) -> discord.Embed:
     by_type = get_raid_weekdays_by_type(guild_id)
     embed = discord.Embed(
         title="Raid Scheduling",
-        description="Click **Absent**, choose a raid, then select the dates you will miss.",
+        description=(
+            "Click **Absent**, choose a raid, and select the dates you will miss. "
+            "Click **Confirm Dates**, enter a reason, and submit."
+        ),
         color=discord.Color.purple(),
     )
 

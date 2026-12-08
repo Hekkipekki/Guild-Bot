@@ -2,8 +2,11 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, PropertyMock, patch
 from zoneinfo import ZoneInfo
+
+import discord
 
 from constants.raid_types import RAID_TYPES
 from data.scheduling_store import get_panel, load_scheduling, save_scheduling
@@ -17,7 +20,7 @@ from services.scheduling.scheduling_service import (
 )
 from services.scheduling.scheduling_signup_sync_service import apply_scheduled_absences_to_signup
 from views.guild_admin.guild_admin_manage_views import RaidWeekdaysManageView, SchedulingChannelManageView
-from views.scheduling.scheduling_message_view import AbsenceView
+from views.scheduling.scheduling_message_view import AbsenceDateSelect, AbsenceView, SchedulingReasonModal
 
 
 GUILD_ID = 123
@@ -87,6 +90,27 @@ class RaidSchedulingTests(unittest.TestCase):
 
 
 class RaidSchedulingViewTests(unittest.IsolatedAsyncioTestCase):
+    async def test_date_selection_updates_the_panel_before_opening_the_reason_form(self):
+        options = [discord.SelectOption(label="W.51 Wed 16/12", value="2026-12-16")]
+        with patch("views.scheduling.scheduling_message_view.build_absence_options", return_value=options):
+            view = AbsenceView(str(GUILD_ID), GUILD_ID, 22, HYJAL)
+        select = next(item for item in view.children if isinstance(item, AbsenceDateSelect))
+        interaction = SimpleNamespace(response=SimpleNamespace(edit_message=AsyncMock(), send_modal=AsyncMock()))
+
+        self.assertTrue(view.confirm_dates.disabled)
+        with patch.object(AbsenceDateSelect, "values", new_callable=PropertyMock, return_value=["2026-12-16"]):
+            await select.callback(interaction)
+        interaction.response.edit_message.assert_awaited_once()
+        interaction.response.send_modal.assert_not_called()
+        self.assertIn(options[0].label, view.prompt)
+        self.assertTrue(select.options[0].default)
+        self.assertFalse(view.confirm_dates.disabled)
+
+        await view.confirm_dates.callback(interaction)
+        modal = interaction.response.send_modal.call_args.args[0]
+        self.assertIsInstance(modal, SchedulingReasonModal)
+        self.assertEqual((modal.raid_type, modal.dates), (HYJAL, ["2026-12-16"]))
+
     async def test_setup_selects_raid_then_weekdays_and_empty_calendar_still_opens(self):
         setup = SchedulingChannelManageView()
         raid_select = setup.children[1]
