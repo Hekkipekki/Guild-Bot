@@ -11,6 +11,7 @@ from utils.ui_timing import (
     SHORT_CONFIRMATION_DELETE_SECONDS,
 )
 from utils.discord_utils import delete_interaction_after
+from utils.panel_helpers import safe_panel_edit
 from views.signup.main.shared import parse_spec_emoji, BackToCharacterMenuButton
 
 
@@ -75,6 +76,7 @@ class RemoveCharacterSelect(discord.ui.Select):
             selected_index = int(value)
         except ValueError:
             await safe_panel_edit(
+                interaction,
                 content="⚠ Invalid character selection.",
                 view=ManageCharactersView(
                     self.guild_id,
@@ -90,6 +92,7 @@ class RemoveCharacterSelect(discord.ui.Select):
 
         if not (0 <= selected_index < len(self.filtered_characters)):
             await safe_panel_edit(
+                interaction,
                 content="⚠ Character not found.",
                 view=ManageCharactersView(
                     self.guild_id,
@@ -113,6 +116,7 @@ class RemoveCharacterSelect(discord.ui.Select):
 
         if real_index is None:
             await safe_panel_edit(
+                interaction,
                 content="⚠ Character not found.",
                 view=ManageCharactersView(
                     self.guild_id,
@@ -129,6 +133,7 @@ class RemoveCharacterSelect(discord.ui.Select):
         removed = remove_user_character(self.guild_id, self.user_id, real_index)
         if not removed:
             await safe_panel_edit(
+                interaction,
                 content="⚠ Could not remove character.",
                 view=ManageCharactersView(
                     self.guild_id,
@@ -143,6 +148,7 @@ class RemoveCharacterSelect(discord.ui.Select):
             return
 
         await safe_panel_edit(
+            interaction,
             content=f"🗑 Removed **{char_to_remove['name']}**",
             view=ManageCharactersView(
                 self.guild_id,

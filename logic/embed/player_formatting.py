@@ -1,4 +1,4 @@
-import config
+from utils.emoji_helpers import get_spec_emoji_text
 
 
 NOTE_MARKER = " - 📝"
@@ -28,7 +28,7 @@ def _has_note(info: dict) -> bool:
 
 def format_player_line(user_id: str, info: dict) -> str:
     spec = info.get("spec", "Unknown")
-    emoji = config.SPEC_EMOJIS.get(spec, "")
+    emoji = get_spec_emoji_text(spec)
     player_text = get_player_display_text(user_id, info)
 
     if _has_note(info):

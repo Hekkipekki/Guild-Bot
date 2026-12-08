@@ -1,8 +1,7 @@
 import time
 
-import config
-
 from data.signup_store import load_signups, save_signups, find_message_signup
+from logic.player_specializations import spec_choices, spec_roles
 
 
 VALID_STATUSES = {"sign", "late", "bench", "tentative", "absence"}
@@ -59,22 +58,12 @@ def get_player_class(raid_id: str, user_id: str) -> str | None:
     return selected_class
 
 
-def get_valid_specs_for_player(raid_id: str, user_id: str) -> list[dict]:
+def get_valid_specs_for_player(raid_id: str, user_id: str) -> list[tuple[str, str]]:
     selected_class = get_player_class(raid_id, user_id)
     if not selected_class:
         return []
 
-    spec_map = config.CLASS_SPECS.get(selected_class, {})
-    if not spec_map:
-        return []
-
-    return [
-        {
-            "spec": spec_name,
-            "role": role_name,
-        }
-        for spec_name, role_name in spec_map.items()
-    ]
+    return spec_choices(selected_class)
 
 
 def set_player_status(raid_id: str, user_id: str, new_status: str) -> bool:
@@ -114,7 +103,9 @@ def remove_player_signup(raid_id: str, user_id: str) -> bool:
     return True
 
 
-def change_player_spec(raid_id: str, user_id: str, new_spec: str) -> bool:
+def change_player_spec(
+    raid_id: str, user_id: str, new_spec: str, role: str | None = None,
+) -> bool:
     """
     Changes spec/role for the CURRENT raid signup entry only.
 
@@ -136,15 +127,14 @@ def change_player_spec(raid_id: str, user_id: str, new_spec: str) -> bool:
     if not selected_class:
         return False
 
-    spec_map = config.CLASS_SPECS.get(selected_class, {})
-    if not spec_map:
-        return False
-
-    if new_spec not in spec_map:
+    roles = spec_roles(selected_class, new_spec)
+    if role is None and len(roles) == 1:
+        role = roles[0]
+    if role not in roles:
         return False
 
     entry["spec"] = new_spec
-    entry["role"] = spec_map[new_spec]
+    entry["role"] = role
 
     save_signups(data)
     return True

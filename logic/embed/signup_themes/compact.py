@@ -7,6 +7,7 @@ from logic.embed.player_formatting import (
     NOTE_MARKER,
     get_player_display_text,
 )
+from utils.emoji_helpers import get_spec_emoji_text
 
 
 def _chip(text: str) -> str:
@@ -15,10 +16,6 @@ def _chip(text: str) -> str:
 
 def _summary_icon(key: str, fallback: str = "") -> str:
     return getattr(config, "SUMMARY_EMOJIS", {}).get(key, fallback)
-
-
-def _spec_icon(spec: str) -> str:
-    return getattr(config, "SPEC_EMOJIS", {}).get(spec, "")
 
 
 def _has_note(info: dict) -> bool:
@@ -47,7 +44,7 @@ def _format_time(start_ts: int | None) -> str:
 
 def _player_line(user_id: str, info: dict) -> str:
     spec = info.get("spec", "Unknown")
-    spec_icon = _spec_icon(spec)
+    spec_icon = get_spec_emoji_text(spec)
 
     name = get_player_display_text(user_id, info)
     if _has_note(info):

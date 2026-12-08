@@ -6,6 +6,13 @@ from typing import Any
 CURRENT_GUILD_SETTINGS_VERSION = 2
 
 
+RETIRED_SETTINGS = (
+    "warcraftlogs_guild_id",
+    "warcraftlogs_region",
+    "warcraftlogs_raid_size",
+)
+
+
 class UnsupportedGuildSettingsVersionError(ValueError):
     """Raised when settings were written by a newer bot version."""
 
@@ -23,11 +30,8 @@ def _migrate_v0_to_v1(settings: dict[str, Any]) -> dict[str, Any]:
 
 
 def _migrate_v1_to_v2(settings: dict[str, Any]) -> dict[str, Any]:
-    """Add per-guild Warcraft Logs configuration fields."""
+    """Keep reading the version 2 settings format."""
     migrated = deepcopy(settings)
-    migrated.setdefault("warcraftlogs_guild_id", None)
-    migrated.setdefault("warcraftlogs_raid_size", 10)
-    migrated.setdefault("warcraftlogs_region", "eu")
     migrated["config_version"] = 2
     return migrated
 
@@ -79,4 +83,6 @@ def migrate_guild_settings(block: dict[str, Any] | Any) -> dict[str, Any]:
         version = next_version
 
     settings["config_version"] = CURRENT_GUILD_SETTINGS_VERSION
+    for key in RETIRED_SETTINGS:
+        settings.pop(key, None)
     return settings

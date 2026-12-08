@@ -35,7 +35,7 @@ Guild Bot focuses on:
 - Attendance snapshot integration
 
 ## Attendance System
-- WarcraftLogs-inspired attendance reports
+- Attendance reports based on posted raid compositions
 - Automatic attendance snapshots from comps
 - Attendance editing tools
 - Visual attendance heatmap generation

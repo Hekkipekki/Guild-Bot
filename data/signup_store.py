@@ -6,6 +6,7 @@ from data.guild_data import (
     read_json,
     write_json,
 )
+from logic.player_specializations import normalize_player_spec
 
 
 DATA_FILE_NAME = "signups.json"
@@ -24,6 +25,15 @@ def _normalize_signups_data(data: dict | object) -> dict[str, dict[str, Any]]:
 
     for message_id, signup in data.items():
         if isinstance(signup, dict):
+            users = signup.get("users")
+            if isinstance(users, dict):
+                signup = {
+                    **signup,
+                    "users": {
+                        user_id: normalize_player_spec(entry) if isinstance(entry, dict) else entry
+                        for user_id, entry in users.items()
+                    },
+                }
             normalized[str(message_id)] = signup
 
     return normalized

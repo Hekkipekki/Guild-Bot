@@ -1,5 +1,7 @@
 import discord
-import config
+from logic.player_specializations import canonical_spec
+from utils.emoji_helpers import get_spec_emoji_text
+from views.spec_select import spec_label
 
 from utils.ui_timing import SIGNUP_OPTIONS_AUTO_DELETE_SECONDS
 
@@ -19,11 +21,12 @@ def _build_status_title(entry: dict) -> str:
 
 
 def build_signup_options_embed(entry: dict) -> discord.Embed:
-    spec_name = entry.get("spec", "-")
+    spec_name = canonical_spec(entry.get("spec") or "-")
     class_name = entry.get("class", "-")
     char_name = entry.get("name", "-")
     note = entry.get("note", "")
-    spec_emoji = config.SPEC_EMOJIS.get(spec_name, "")
+    spec_emoji = get_spec_emoji_text(spec_name)
+    spec_text = spec_label(spec_name, entry.get("role") or "")
 
     embed = discord.Embed(
         title=_build_status_title(entry),
@@ -35,7 +38,7 @@ def build_signup_options_embed(entry: dict) -> discord.Embed:
     embed.add_field(name="Class", value=class_name or "-", inline=True)
     embed.add_field(
         name="Spec",
-        value=f"{spec_emoji} {spec_name}".strip() or "-",
+        value=f"{spec_emoji} {spec_text}".strip() or "-",
         inline=True,
     )
     embed.add_field(name="Note", value=note or "-", inline=False)

@@ -7,6 +7,7 @@ from utils.ui_timing import (
     ERROR_MESSAGE_AUTO_DELETE_SECONDS,
 )
 from utils.discord_utils import delete_interaction_after
+from utils.panel_helpers import safe_panel_edit
 
 
 class BackToCharacterMenuButton(discord.ui.Button):
@@ -32,6 +33,7 @@ class BackToCharacterMenuButton(discord.ui.Button):
 
         try:
             await safe_panel_edit(
+                interaction,
                 content="Select your saved character:",
                 view=CharacterView(
                     self.guild_id,

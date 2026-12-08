@@ -1,5 +1,6 @@
 import discord
 import config
+from utils.emoji_helpers import get_spec_emoji_text
 
 
 def _player_line(user_id: str, entry: dict) -> str:
@@ -11,7 +12,7 @@ def _player_line(user_id: str, entry: dict) -> str:
         name = f"<@{user_id}>"
 
     spec = entry.get("spec", "")
-    emoji = config.SPEC_EMOJIS.get(spec, "")
+    emoji = get_spec_emoji_text(spec)
 
     return f"{emoji} {name}".strip() if emoji else name
 

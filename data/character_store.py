@@ -4,6 +4,7 @@ from data.guild_data import (
     read_json,
     write_json,
 )
+from logic.player_specializations import normalize_player_spec
 
 
 DATA_FILE_NAME = "characters.json"
@@ -31,7 +32,7 @@ def _normalize_characters_data(data: dict | object) -> dict[str, list[dict]]:
     for user_id, chars in data.items():
         if isinstance(chars, list):
             normalized[str(user_id)] = [
-                char for char in chars if isinstance(char, dict)
+                normalize_player_spec(char) for char in chars if isinstance(char, dict)
             ]
 
     return normalized

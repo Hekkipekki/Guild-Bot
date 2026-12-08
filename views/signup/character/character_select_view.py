@@ -1,5 +1,6 @@
 import asyncio
 import discord
+import config
 
 from services.character.character_service import get_user_characters
 from services.signup.signup_service import set_user_spec
@@ -11,9 +12,11 @@ from utils.ui_timing import (
     ERROR_MESSAGE_AUTO_DELETE_SECONDS,
 )
 from utils.discord_utils import delete_interaction_after
+from utils.panel_helpers import safe_panel_edit
 from views.signup.main.shared import parse_spec_emoji
 from views.signup.character.character_add_view import AddCharacterClassView
 from views.signup.character.character_manage_view import ManageCharactersView
+from views.spec_select import spec_label
 
 
 class CharacterSelect(discord.ui.Select):
@@ -29,7 +32,10 @@ class CharacterSelect(discord.ui.Select):
         self.user_id = user_id
         self.filter_class = filter_class
 
-        characters = get_user_characters(guild_id, user_id)
+        characters = [
+            char for char in get_user_characters(guild_id, user_id)
+            if char.get("class") in config.CLASSES
+        ]
 
         if filter_class:
             characters = [c for c in characters if c["class"] == filter_class]
@@ -39,11 +45,12 @@ class CharacterSelect(discord.ui.Select):
 
         for i, char in enumerate(characters):
             emoji = parse_spec_emoji(char["spec"])
+            spec = spec_label(char["spec"], char.get("role") or "")
 
             options.append(
                 discord.SelectOption(
                     label=char["name"],
-                    description=f"{char['class']} • {char['spec']}",
+                    description=f"{char['class']} • {spec}",
                     value=str(i),
                     emoji=emoji,
                 )
@@ -82,6 +89,7 @@ class CharacterSelect(discord.ui.Select):
         # ADD CHARACTER
         if value == "add":
             await safe_panel_edit(
+                interaction,
                 content="Choose a class to save as a character:",
                 view=AddCharacterClassView(
                     self.guild_id,
@@ -101,6 +109,7 @@ class CharacterSelect(discord.ui.Select):
         # MANAGE CHARACTERS
         if value == "manage":
             await safe_panel_edit(
+                interaction,
                 content="Manage your saved characters:",
                 view=ManageCharactersView(
                     self.guild_id,
@@ -122,6 +131,7 @@ class CharacterSelect(discord.ui.Select):
             index = int(value)
         except ValueError:
             await safe_panel_edit(
+                interaction,
                 content="⚠ Invalid selection.",
                 view=CharacterView(
                     self.guild_id,
@@ -138,8 +148,9 @@ class CharacterSelect(discord.ui.Select):
             )
             return
 
-        if index >= len(self.filtered_characters):
+        if not (0 <= index < len(self.filtered_characters)):
             await safe_panel_edit(
+                interaction,
                 content="⚠ Character not found.",
                 view=CharacterView(
                     self.guild_id,
@@ -170,6 +181,7 @@ class CharacterSelect(discord.ui.Select):
 
         if not ok:
             await safe_panel_edit(
+                interaction,
                 content="⚠ Raid signup no longer exists.",
                 view=None,
             )

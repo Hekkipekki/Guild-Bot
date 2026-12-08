@@ -1,6 +1,8 @@
 import time
 
+import config
 from data.signup_store import load_signups, save_signups, find_message_signup
+from logic.player_specializations import spec_roles
 
 
 NOTE_REQUIRED_STATUSES = {"late", "tentative", "absence"}
@@ -31,6 +33,10 @@ def _validate_signup_entry_for_status(
     entry = _get_user_entry(signup, user_id, create=create)
     if entry is None:
         return None, "⚠ Signup entry not found."
+
+    selected_class = entry.get("class")
+    if selected_class and selected_class not in config.CLASSES:
+        return None, "Please select a class available in WoW Forever."
 
     if entry.get("spec") in ("", "Unknown", None):
         return None, "⚠ Please select your class first from the dropdown."
@@ -142,6 +148,9 @@ def set_user_class(
     *,
     display_name: str | None = None,
 ) -> bool:
+    if selected_class not in config.CLASSES:
+        return False
+
     data = load_signups()
     signup = _get_signup(data, raid_id)
 
@@ -176,6 +185,9 @@ def set_user_spec(
     auto_sign: bool = False,
     display_name: str | None = None,
 ) -> bool:
+    if role not in spec_roles(selected_class, selected_spec):
+        return False
+
     data = load_signups()
     signup = _get_signup(data, raid_id)
 
@@ -256,6 +268,9 @@ def update_user_spec(
     selected_spec: str,
     role: str,
 ) -> bool:
+    if role not in spec_roles(selected_class, selected_spec):
+        return False
+
     data = load_signups()
     signup = _get_signup(data, raid_id)
 

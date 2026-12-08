@@ -1,5 +1,6 @@
 import random
 import time
+from config import FERAL_DRUID
 
 
 FAKE_NAMES = [
@@ -49,11 +50,9 @@ def _note_for_status(status: str) -> str:
 
 def build_fake_users() -> dict:
     tanks = [
-        ("Death Knight", "Blood", "Tank"),
         ("Warrior", "ProtectionWarrior", "Tank"),
-        ("Druid", "Guardian", "Tank"),
+        ("Druid", FERAL_DRUID, "Tank"),
         ("Paladin", "ProtectionPaladin", "Tank"),
-        ("Monk", "Brewmaster", "Tank"),
     ]
 
     healers = [
@@ -62,16 +61,14 @@ def build_fake_users() -> dict:
         ("Priest", "Discipline", "Healer"),
         ("Priest", "HolyPriest", "Healer"),
         ("Shaman", "RestorationShaman", "Healer"),
-        ("Monk", "Mistweaver", "Healer"),
     ]
 
     dps = [
         ("Warrior", "Arms", "Melee"),
         ("Warrior", "Fury", "Melee"),
         ("Druid", "Balance", "Ranged"),
-        ("Druid", "Feral", "Melee"),
+        ("Druid", FERAL_DRUID, "Melee"),
         ("Paladin", "Retribution", "Melee"),
-        ("Monk", "Windwalker", "Melee"),
         ("Priest", "Shadow", "Ranged"),
         ("Mage", "Arcane", "Ranged"),
         ("Mage", "Fire", "Ranged"),
@@ -87,8 +84,6 @@ def build_fake_users() -> dict:
         ("Rogue", "Subtlety", "Melee"),
         ("Shaman", "Elemental", "Ranged"),
         ("Shaman", "Enhancement", "Melee"),
-        ("Death Knight", "FrostDK", "Melee"),
-        ("Death Knight", "Unholy", "Melee"),
     ]
 
     # Main test layout:

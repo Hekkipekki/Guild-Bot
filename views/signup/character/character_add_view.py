@@ -2,6 +2,7 @@ import asyncio
 import discord
 import config
 
+from logic.player_specializations import spec_choices
 from services.character.character_service import add_user_character
 from services.signup.signup_service import set_user_spec
 from services.signup.signup_ui_service import (
@@ -12,11 +13,12 @@ from utils.ui_timing import (
     ERROR_MESSAGE_AUTO_DELETE_SECONDS,
 )
 from utils.discord_utils import delete_interaction_after
+from utils.panel_helpers import safe_panel_edit
 from views.signup.main.shared import (
-    parse_spec_emoji,
     parse_class_emoji,
     BackToCharacterMenuButton,
 )
+from views.spec_select import selected_spec_and_role, spec_options
 
 
 def prettify_character_name(spec: str, wow_class: str) -> str:
@@ -27,9 +29,10 @@ def prettify_character_name(spec: str, wow_class: str) -> str:
         "RestorationDruid": "Restoration",
         "HolyPriest": "Holy",
         "RestorationShaman": "Restoration",
-        "FrostDK": "Frost",
     }.get(spec, spec)
 
+    if spec == config.FERAL_DRUID:
+        return spec
     return f"{pretty_spec} {wow_class}"
 
 
@@ -151,6 +154,7 @@ class AddCharacterClassSelect(discord.ui.Select):
         selected_class = self.values[0]
 
         await safe_panel_edit(
+            interaction,
             content=f"Choose a spec for **{selected_class}**:",
             view=AddCharacterSpecView(
                 self.guild_id,
@@ -180,15 +184,7 @@ class AddCharacterSpecSelect(discord.ui.Select):
         self.selected_class = selected_class
         self.filter_class = filter_class
 
-        options = [
-            discord.SelectOption(
-                label=spec,
-                value=spec,
-                description=f"Role: {role}",
-                emoji=parse_spec_emoji(spec),
-            )
-            for spec, role in config.CLASS_SPECS[selected_class].items()
-        ]
+        options = spec_options(spec_choices(selected_class))
 
         super().__init__(
             placeholder=f"Select spec for {selected_class}",
@@ -198,8 +194,7 @@ class AddCharacterSpecSelect(discord.ui.Select):
         )
 
     async def callback(self, interaction: discord.Interaction):
-        selected_spec = self.values[0]
-        role = config.CLASS_SPECS[self.selected_class][selected_spec]
+        selected_spec, role = selected_spec_and_role(self.values[0])
 
         await interaction.response.send_modal(
             NewCharacterNameModal(

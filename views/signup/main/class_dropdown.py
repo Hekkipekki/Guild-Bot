@@ -56,6 +56,9 @@ class ClassDropdown(discord.ui.Select):
     async def callback(self, interaction: discord.Interaction):
         try:
             selected_class = self.values[0]
+            if selected_class not in config.CLASSES:
+                await send_panel_error(interaction, "That class is unavailable in WoW Forever.")
+                return
 
             from services.character.character_service import (
                 get_user_characters,

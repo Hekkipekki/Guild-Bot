@@ -1,6 +1,5 @@
 import asyncio
 import discord
-import config
 
 from services.raid.raid_control_service import (
     get_players,
@@ -20,6 +19,7 @@ from utils.ui_timing import (
 from utils.panel_helpers import (
     send_panel_error,
 )
+from views.spec_select import selected_spec_and_role, spec_label, spec_options
 
 # ------------------------------------------------
 # Player Select
@@ -98,35 +98,7 @@ class RaidControlSpecSelect(discord.ui.Select):
         self.raid_id = raid_id
         self.user_id = user_id
 
-        options = []
-
-        valid_specs = get_valid_specs_for_player(
-            raid_id,
-            user_id,
-        )
-
-        for item in valid_specs:
-            spec_name = item["spec"]
-            role_name = item["role"]
-
-            emoji = None
-
-            raw = config.SPEC_EMOJIS.get(spec_name)
-
-            if raw:
-                try:
-                    emoji = discord.PartialEmoji.from_str(raw)
-                except Exception:
-                    emoji = None
-
-            options.append(
-                discord.SelectOption(
-                    label=spec_name[:100],
-                    value=spec_name,
-                    description=f"Role: {role_name}"[:100],
-                    emoji=emoji,
-                )
-            )
+        options = spec_options(get_valid_specs_for_player(raid_id, user_id))
 
         if not options:
             options.append(
@@ -155,10 +127,12 @@ class RaidControlSpecSelect(discord.ui.Select):
             )
             return
 
+        spec, role = selected_spec_and_role(selected_value)
         ok = change_player_spec(
             self.raid_id,
             self.user_id,
-            selected_value,
+            spec,
+            role,
         )
 
         if not ok:
@@ -193,7 +167,7 @@ class RaidControlSpecSelect(discord.ui.Select):
         )
 
         await interaction.response.edit_message(
-            content=f"Player spec changed to **{selected_value}**.",
+            content=f"Player spec changed to **{spec_label(spec, role)}**.",
             view=RaidControlView(self.raid_id),
         )
 

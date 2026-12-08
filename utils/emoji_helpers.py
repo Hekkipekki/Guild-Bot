@@ -1,5 +1,6 @@
 import discord
 import config
+from logic.player_specializations import canonical_spec
 
 
 def _is_dev_mode() -> bool:
@@ -7,12 +8,8 @@ def _is_dev_mode() -> bool:
 
 
 SPEC_FALLBACK_EMOJIS = {
-    "Blood": "🛡️",
-    "FrostDK": "❄️",
-    "Unholy": "💀",
     "Balance": "🌙",
-    "Feral": "🐈",
-    "Guardian": "🐻",
+    config.FERAL_DRUID: "🐈",
     "RestorationDruid": "🌿",
     "Beast Mastery": "🐺",
     "BeastMastery": "🐺",
@@ -21,9 +18,6 @@ SPEC_FALLBACK_EMOJIS = {
     "Arcane": "🔮",
     "Fire": "🔥",
     "Frost": "❄️",
-    "Brewmaster": "🍺",
-    "Mistweaver": "🌫️",
-    "Windwalker": "🌪️",
     "HolyPaladin": "✨",
     "ProtectionPaladin": "🛡️",
     "Retribution": "🔨",
@@ -48,11 +42,9 @@ SPEC_FALLBACK_EMOJIS = {
 
 
 CLASS_FALLBACK_EMOJIS = {
-    "Death Knight": "💀",
     "Warrior": "⚔️",
     "Druid": "🐻",
     "Paladin": "🔨",
-    "Monk": "🍃",
     "Priest": "✨",
     "Mage": "🔥",
     "Warlock": "💜",
@@ -107,8 +99,12 @@ def parse_spec_emoji(spec_name: str):
     return _emoji_from_config_or_fallback(
         getattr(config, "SPEC_EMOJIS", {}),
         SPEC_FALLBACK_EMOJIS,
-        spec_name,
+        canonical_spec(spec_name),
     )
+
+
+def get_spec_emoji_text(spec_name: str) -> str:
+    return config.SPEC_EMOJIS.get(canonical_spec(spec_name), "")
 
 
 def parse_class_emoji(class_name: str):

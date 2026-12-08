@@ -31,12 +31,6 @@ EXTENSIONS = [
     "cogs.attendance",
     "cogs.help",
     "cogs.scheduling",
-    "cogs.warcraftlogs",
-    "cogs.warcraftlogs_report_summary",
-    "cogs.warcraftlogs_player_performance",
-    "cogs.warcraftlogs_character_performance",
-    "cogs.warcraftlogs_report_leaderboards",
-    "cogs.warcraftlogs_guild_leaderboard",
 ]
 
 
