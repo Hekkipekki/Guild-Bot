@@ -8,6 +8,7 @@ from logic.embed.summary_helpers import (
     get_summary_icons,
     count_signed_melee_and_ranged,
     build_time_fields,
+    signup_count_text,
 )
 
 
@@ -15,18 +16,15 @@ def _class_icon(class_name: str) -> str:
     return config.CLASS_EMOJIS.get(class_name, "")
 
 
-def _group_signed_by_class(users: dict) -> dict[str, list[tuple[str, dict]]]:
+def _group_signed_by_class(roles: dict) -> dict[str, list[tuple[str, dict]]]:
     grouped = {class_name: [] for class_name in config.CLASSES}
 
     sorted_users = sorted(
-        users.items(),
+        (player for players in roles.values() for player in players),
         key=lambda item: item[1].get("timestamp", 0),
     )
 
     for user_id, info in sorted_users:
-        if info.get("status") != "sign":
-            continue
-
         class_name = info.get("class")
         if class_name not in grouped:
             continue
@@ -52,7 +50,7 @@ def _status_block(label: str, entries: list[tuple[str, dict]], icon: str) -> str
 
 def build_split_by_class_signup_embed(title: str, description: str, signup: dict) -> discord.Embed:
     users = signup.get("users", {})
-    roster = rebuild_roster(users)
+    roster = rebuild_roster(users, use_legacy_role_limits=not signup.get("raid_type"))
     icons = get_summary_icons()
 
     leader_text = signup.get("leader", "Raid Leader")
@@ -76,18 +74,28 @@ def build_split_by_class_signup_embed(title: str, description: str, signup: dict
         color=discord.Color.purple(),
     )
 
+    role_counts = [
+        f"{icons['tank']} {len(tanks)}",
+        f"{icons['healer']} {len(healers)}",
+        f"{icons['dps']} {len(dps)}",
+    ]
+    if not signup.get("raid_type"):
+        role_counts = [
+            f"{count}/{config.ROLE_LIMITS[role]}"
+            for count, role in zip(role_counts, ("Tank", "Healer", "DPS"))
+        ]
+
+    role_summary = "  ".join(role_counts)
     embed.description = (
         f"{description}\n\n"
         f"🏳️ **Leader:** {leader_text}\n"
         f"{date_value} • {time_value} • {countdown_value}\n\n"
-        f"{icons['signups']} **{total_signed} signed**  "
-        f"{icons['tank']} {len(tanks)}/2  "
-        f"{icons['healer']} {len(healers)}/3  "
-        f"{icons['dps']} {len(dps)}/9  "
+        f"{icons['signups']} **{signup_count_text(signup, total_signed)} signed**  "
+        f"{role_summary}  "
         f"⚔️ M {melee_count} / 🏹 R {ranged_count}"
     )
 
-    grouped = _group_signed_by_class(users)
+    grouped = _group_signed_by_class(roster["roles"])
 
     for class_name in config.CLASSES:
         entries = grouped.get(class_name, [])

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from constants.raid_types import raid_group_keys
+
 
 VALID_ATTENDANCE_STATUSES = {
     "attending",
@@ -120,7 +122,7 @@ def derive_auto_snapshot_players(comp_data: dict[str, Any]) -> dict[str, dict[st
     Build automatic attendance state from comp snapshot.
 
     Priority:
-    1. group_1 + group_2 -> attending
+    1. raid groups -> attending
     2. bench_players -> benched
     3. late_players -> late
     4. tentative_players -> tentative
@@ -129,8 +131,6 @@ def derive_auto_snapshot_players(comp_data: dict[str, Any]) -> dict[str, dict[st
     """
     players: dict[str, dict[str, Any]] = {}
 
-    group_1 = normalize_player_map(comp_data.get("group_1", []))
-    group_2 = normalize_player_map(comp_data.get("group_2", []))
     bench_players = normalize_player_map(comp_data.get("bench_players", []))
     late_players = normalize_player_map(comp_data.get("late_players", []))
     tentative_players = normalize_player_map(comp_data.get("tentative_players", []))
@@ -155,8 +155,8 @@ def derive_auto_snapshot_players(comp_data: dict[str, Any]) -> dict[str, dict[st
                 "edited_at": None,
             }
 
-    apply_bucket(group_1, "attending", "sign")
-    apply_bucket(group_2, "attending", "sign")
+    for key in raid_group_keys(comp_data.get("raid_type")):
+        apply_bucket(normalize_player_map(comp_data.get(key, [])), "attending", "sign")
     apply_bucket(bench_players, "benched", "bench")
     apply_bucket(late_players, "late", "late")
     apply_bucket(tentative_players, "tentative", "tentative")

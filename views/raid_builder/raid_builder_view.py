@@ -23,6 +23,7 @@ from views.raid_builder.raid_builder_selects import (
     RaidTemplateSelect,
     DeleteTemplateSelect,
     RaidChannelSelect,
+    RaidTypeSelect,
 )
 
 
@@ -124,6 +125,10 @@ class RaidBuilderView(discord.ui.View):
 
         self.add_item(
             RecurringRaidButton(raid_data)
+        )
+
+        self.add_item(
+            RaidTypeSelect(raid_data, existing_template_name)
         )
 
         self.add_item(

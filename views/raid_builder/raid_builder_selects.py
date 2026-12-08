@@ -1,6 +1,7 @@
 import asyncio
 import discord
 
+from constants.raid_types import RAID_TYPES, raid_type_label
 from services.raid.raid_template_service import (
     list_templates,
     delete_template,
@@ -20,6 +21,54 @@ from views.raid_builder.raid_builder_helpers import (
 )
 
 
+class RaidTypeSelect(discord.ui.Select):
+    def __init__(self, raid_data: dict, existing_template_name: str | None):
+        self.raid_data = dict(raid_data)
+        self.existing_template_name = existing_template_name
+        super().__init__(
+            placeholder="Select a WoW Forever raid...",
+            options=[
+                discord.SelectOption(
+                    label=raid_type_label(raid_type),
+                    value=raid_type,
+                    default=raid_type == raid_data.get("raid_type"),
+                )
+                for raid_type in RAID_TYPES
+            ],
+            row=2,
+        )
+
+    async def callback(self, interaction: discord.Interaction):
+        from views.raid_builder.raid_builder_view import RaidBuilderView
+
+        guild = interaction.guild
+        if guild is None:
+            await interaction.response.send_message(
+                "This command can only be used in a server.",
+                ephemeral=True,
+            )
+            return
+
+        raid_type = self.values[0]
+        previous_raid = RAID_TYPES.get(self.raid_data.get("raid_type"))
+        default_titles = {"New Raid Signup"}
+        if previous_raid is not None:
+            default_titles.add(previous_raid[0])
+
+        if self.raid_data.get("title") in default_titles:
+            self.raid_data["title"] = RAID_TYPES[raid_type][0]
+        self.raid_data["raid_type"] = raid_type
+
+        await safe_panel_edit(
+            interaction,
+            embed=build_preview_embed(guild, self.raid_data),
+            view=RaidBuilderView(self.raid_data, self.existing_template_name),
+        )
+        asyncio.create_task(
+            delete_interaction_after(interaction, RAID_CONTROL_AUTO_DELETE_SECONDS)
+        )
+
+
 class RaidChannelSelect(discord.ui.ChannelSelect):
     def __init__(self, raid_data: dict):
         self.raid_data = dict(raid_data)
@@ -29,7 +78,7 @@ class RaidChannelSelect(discord.ui.ChannelSelect):
             min_values=1,
             max_values=1,
             channel_types=[discord.ChannelType.text],
-            row=2,
+            row=3,
         )
 
     async def callback(self, interaction: discord.Interaction):

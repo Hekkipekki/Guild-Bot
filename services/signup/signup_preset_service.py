@@ -13,8 +13,9 @@ def build_signup_payload(
     start_ts: int,
     channel_id: int,
     users: dict | None = None,
+    raid_type: str | None = None,
 ) -> dict:
-    return {
+    signup = {
         "title": title.strip(),
         "description": description.strip(),
         "leader": leader.strip(),
@@ -34,3 +35,6 @@ def build_signup_payload(
         "missing_reminder_message_id": None,
         "signed_reminder_message_id": None,
     }
+    if raid_type is not None:
+        signup["raid_type"] = raid_type
+    return signup

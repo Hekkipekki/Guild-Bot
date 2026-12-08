@@ -141,7 +141,7 @@ class SaveTemplateButton(discord.ui.Button):
             label="Save Template",
             emoji=parse_button_emoji("create_template"),
             style=discord.ButtonStyle.secondary,
-            row=3,
+            row=4,
         )
 
         self.raid_data = dict(raid_data)
@@ -169,7 +169,7 @@ class OverwriteTemplateButton(discord.ui.Button):
             label=f"Overwrite: {template_name[:40]}",
             emoji=parse_button_emoji("submit_raid"),
             style=discord.ButtonStyle.secondary,
-            row=3,
+            row=4,
         )
 
         self.raid_data = dict(raid_data)
@@ -229,7 +229,7 @@ class PostRaidButton(discord.ui.Button):
             label="Post Raid",
             emoji=parse_button_emoji("submit_raid"),
             style=discord.ButtonStyle.secondary,
-            row=3,
+            row=4,
         )
 
         self.raid_data = dict(raid_data)
@@ -336,7 +336,7 @@ class BackToRaidStartButton(discord.ui.Button):
         super().__init__(
             label="Back",
             style=discord.ButtonStyle.secondary,
-            row=3,
+            row=4,
         )
 
     async def callback(self, interaction: discord.Interaction):
@@ -373,7 +373,7 @@ class CancelRaidBuilderButton(discord.ui.Button):
             label="Cancel",
             emoji=parse_button_emoji("cancel_raid"),
             style=discord.ButtonStyle.secondary,
-            row=3,
+            row=4,
         )
 
     async def callback(self, interaction: discord.Interaction):

@@ -1,0 +1,123 @@
+import unittest
+from unittest.mock import patch
+
+from constants.raid_types import RAID_TYPES, raid_group_keys, raid_type_label
+from logic.embed.comp_embed import build_comp_embed
+from logic.embed.signup_embed import build_signup_embed
+from services.attendance.attendance_rules import derive_auto_snapshot_players
+from services.comp.comp_control_service import _add_signed_player, _remove_user_from_comp_lists
+from services.comp.roster_comp_service import analyze_roster_comp
+from services.raid.raid_lifecycle_service import build_next_recurring_signup
+from services.raid.raid_template_service import (
+    build_raid_data_from_template,
+    overwrite_template,
+    save_template,
+)
+from views.raid_builder.raid_builder_helpers import build_signup_from_raid_data
+from views.raid_builder.raid_builder_view import RaidBuilderView
+from views.raid_builder.raid_builder_selects import RaidTypeSelect
+from views.signup.comp.comp_control_view import CompControlView, CompPlayerSelect
+
+
+class RaidTypeTests(unittest.TestCase):
+    def test_raid_builder_requires_a_raid_type_before_posting(self):
+        ok, signup, error = build_signup_from_raid_data(123, {})
+        self.assertFalse(ok)
+        self.assertIsNone(signup)
+        self.assertEqual(error, "Select a raid before posting.")
+
+    @patch("services.raid.raid_template_service.save_guild_templates")
+    @patch("services.raid.raid_template_service.get_guild_templates")
+    def test_template_preserves_raid_type_on_save_and_overwrite(self, load, save):
+        load.return_value = []
+        self.assertTrue(save_template(123, "Sundays", {"raid_type": "hyjal_summit"}))
+        templates = save.call_args.args[1]
+        load.return_value = templates
+        self.assertEqual(
+            build_raid_data_from_template(123, 456, "Sundays", "2026-12-20")["raid_type"],
+            "hyjal_summit",
+        )
+        self.assertTrue(overwrite_template(123, "Sundays", {"raid_type": "onyxias_lair"}))
+        self.assertEqual(save.call_args.args[1][0]["raid_type"], "onyxias_lair")
+
+    @patch("services.raid.raid_lifecycle_service.build_signup_payload")
+    def test_recurring_raid_copies_raid_type(self, build):
+        build.return_value = {}
+        build_next_recurring_signup(
+            {
+                "guild_id": 123,
+                "channel_id": 456,
+                "recurring_interval_days": 7,
+                "raid_type": "onyxias_lair",
+            },
+            now_ts=1797000000,
+        )
+        self.assertEqual(build.call_args.kwargs["raid_type"], "onyxias_lair")
+
+    def test_all_signup_themes_fit_a_full_onyxia_roster(self):
+        users = {
+            str(index): {
+                "class": "Mage", "name": f"Raider {index:02}",
+                "role": "Ranged", "spec": "Fire", "status": "sign",
+            }
+            for index in range(40)
+        }
+        for theme in ("classic", "compact", "split_by_class"):
+            with self.subTest(theme=theme):
+                embed = build_signup_embed(
+                    "Onyxia’s Lair", "Sunday raid",
+                    {"raid_type": "onyxias_lair", "signup_theme": theme, "users": users},
+                )
+                text = str(embed.to_dict())
+                self.assertIn("40/40", text)
+                self.assertIn("Raider 39", text)
+                self.assertTrue(all(len(field.value) <= 1024 for field in embed.fields))
+                self.assertLessEqual(len(embed), 6000)
+        self.assertTrue(all(entry["status"] == "sign" for entry in users.values()))
+
+    @patch("services.comp.roster_comp_service.load_signups")
+    def test_large_comps_fill_parties_and_bench_overflow(self, load):
+        users = {
+            str(index): {"role": "Ranged", "status": "sign", "timestamp": index}
+            for index in range(42)
+        }
+        for raid_type in ("hyjal_summit", "onyxias_lair"):
+            with self.subTest(raid_type=raid_type):
+                size = RAID_TYPES[raid_type][1]
+                load.return_value = {"1": {"raid_type": raid_type, "users": users}}
+                status, result = analyze_roster_comp("1")
+                self.assertEqual(status, "ready")
+                comp = result["comp_data"]
+                keys = raid_group_keys(raid_type)
+                self.assertEqual([len(comp[key]) for key in keys], [5] * (size // 5))
+                self.assertEqual(
+                    [user_id for key in keys for user_id, _ in comp[key]],
+                    list(map(str, range(size))),
+                )
+                self.assertEqual(len(comp["bench_players"]), 42 - size)
+                self.assertIn(raid_type_label(raid_type), str(build_comp_embed(comp).to_dict()))
+                attendance = derive_auto_snapshot_players(comp)
+                self.assertEqual(attendance[str(size - 1)]["attendance_status"], "attending")
+                self.assertEqual(attendance[str(size)]["attendance_status"], "benched")
+
+                _remove_user_from_comp_lists(comp, str(size - 1))
+                _remove_user_from_comp_lists(comp, str(size))
+                _add_signed_player(comp, str(size), users[str(size)])
+                self.assertEqual(comp[keys[-1]][-1][0], str(size))
+                self.assertEqual(len(comp["selected_players"]), size)
+
+
+class RaidTypeViewTests(unittest.IsolatedAsyncioTestCase):
+    async def test_raid_selector_fits_with_all_builder_buttons(self):
+        view = RaidBuilderView({"raid_type": "hyjal_summit"}, existing_template_name="Sunday")
+        selector = next(item for item in view.children if isinstance(item, RaidTypeSelect))
+        self.assertEqual([option.value for option in selector.options], list(RAID_TYPES))
+        self.assertEqual([option.value for option in selector.options if option.default], ["hyjal_summit"])
+        self.assertEqual(len(view.to_components()), 5)
+
+    @patch("views.signup.comp.comp_control_view.get_comp_control_players")
+    async def test_comp_control_reaches_players_on_second_page(self, load):
+        load.return_value = [{"name": f"Raider {index}", "user_id": str(index)} for index in range(40)]
+        view = CompControlView("123", player_offset=25)
+        selector = next(item for item in view.children if isinstance(item, CompPlayerSelect))
+        self.assertEqual([option.value for option in selector.options], list(map(str, range(25, 40))))

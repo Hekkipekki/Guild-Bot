@@ -3,6 +3,7 @@ import config
 from datetime import datetime
 
 from logic.roster_builder import rebuild_roster
+from logic.embed.summary_helpers import signup_count_text
 from logic.embed.player_formatting import (
     NOTE_MARKER,
     get_player_display_text,
@@ -109,7 +110,7 @@ def build_compact_signup_embed(
     signup: dict,
 ) -> discord.Embed:
     users = signup.get("users", {})
-    roster = rebuild_roster(users)
+    roster = rebuild_roster(users, use_legacy_role_limits=not signup.get("raid_type"))
 
     leader_text = signup.get("leader", "Raid Leader")
     start_ts = signup.get("start_ts")
@@ -159,7 +160,7 @@ def build_compact_signup_embed(
     )
 
     embed.add_field(
-        name=f"{signup_icon} {_chip(str(total_signed))}",
+        name=f"{signup_icon} {_chip(signup_count_text(signup, total_signed))}",
         value="",
         inline=True,
     )

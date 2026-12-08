@@ -1,3 +1,4 @@
+from constants.raid_types import PARTY_SIZE, RAID_TYPES, raid_group_keys
 from data.signup_store import load_signups, find_message_signup
 
 
@@ -157,9 +158,9 @@ def _build_comp_payload(
     tentative_players = status_buckets["tentative"]
     absence_players = status_buckets["absence"]
 
-    bench_choice_steps = _get_bench_choice_steps(
-        grouped_signed,
-        comp["role_targets"],
+    bench_choice_steps = (
+        _get_bench_choice_steps(grouped_signed, comp["role_targets"])
+        if comp["role_targets"] else []
     )
 
     # If manual selection is needed for any role, do not auto-bench overflow yet.
@@ -173,7 +174,15 @@ def _build_comp_payload(
         ]
 
     bench_players = existing_bench + overflow_signed
-    group_1, group_2 = _build_groups(comp)
+    raid_type = signup.get("raid_type")
+    group_keys = raid_group_keys(raid_type)
+    if len(group_keys) == 2:
+        groups = dict(zip(group_keys, _build_groups(comp)))
+    else:
+        groups = {
+            key: comp["selected"][index * PARTY_SIZE:(index + 1) * PARTY_SIZE]
+            for index, key in enumerate(group_keys)
+        }
 
     return {
         "raid_id": str(raid_id),
@@ -181,8 +190,8 @@ def _build_comp_payload(
         "description": signup.get("description", ""),
         "leader": signup.get("leader", ""),
         "start_ts": signup.get("start_ts"),
-        "group_1": group_1,
-        "group_2": group_2,
+        "raid_type": raid_type,
+        **groups,
         "bench_players": bench_players,
         "late_players": late_players,
         "tentative_players": tentative_players,
@@ -220,6 +229,22 @@ def analyze_roster_comp(raid_id: int | str) -> tuple[str, dict | None]:
     status_buckets = _split_players(users)
     signed_players = status_buckets["sign"]
     grouped = _group_signed_players(signed_players)
+
+    raid = RAID_TYPES.get(signup.get("raid_type"))
+    if raid and raid[1] > 10:
+        raid_size = raid[1]
+        selected = [
+            player for player in signed_players if _get_display_role(player[1]) in grouped
+        ][:raid_size]
+        comp = {
+            "label": f"{raid_size}-player",
+            "selected": selected,
+            "selected_ids": {user_id for user_id, _ in selected},
+            "role_targets": {},
+        }
+        return "ready", {
+            "comp_data": _build_comp_payload(signup, raid_id, status_buckets, grouped, comp)
+        }
 
     option_226 = _build_comp_option(
         grouped,

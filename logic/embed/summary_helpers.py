@@ -1,4 +1,10 @@
 import config
+from constants.raid_types import RAID_TYPES
+
+
+def signup_count_text(signup: dict, total_signed: int) -> str:
+    raid = RAID_TYPES.get(signup.get("raid_type"))
+    return f"{total_signed}/{raid[1]}" if raid else str(total_signed)
 
 
 def get_summary_icons() -> dict:

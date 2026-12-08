@@ -1,6 +1,6 @@
 import config
 
-def rebuild_roster(users: dict) -> dict:
+def rebuild_roster(users: dict, *, use_legacy_role_limits: bool = True) -> dict:
     role_signed = {"Tank": [], "Healer": [], "DPS": []}
     bench = []
     late = []
@@ -15,7 +15,7 @@ def rebuild_roster(users: dict) -> dict:
 
         display_role = "DPS" if role in ("Melee", "Ranged") else role
 
-        if status == "sign":
+        if status == "sign" and display_role in role_signed:
             role_signed[display_role].append((user_id, info))
         elif status == "bench":
             bench.append((user_id, info))
@@ -31,14 +31,13 @@ def rebuild_roster(users: dict) -> dict:
 
     for role in final_roles:
         signed_list = role_signed[role]
-        limit = config.ROLE_LIMITS.get(role, len(signed_list))
+        limit = config.ROLE_LIMITS.get(role, len(signed_list)) if use_legacy_role_limits else len(signed_list)
 
         final_roles[role] = signed_list[:limit]
 
         overflow = signed_list[limit:]
         for overflow_user_id, overflow_info in overflow:
-            overflow_info["status"] = "bench"
-            final_bench.append((overflow_user_id, overflow_info))
+            final_bench.append((overflow_user_id, {**overflow_info, "status": "bench"}))
 
     return {
         "roles": final_roles,

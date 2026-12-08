@@ -49,15 +49,13 @@ def _player_description(player: dict) -> str:
 
 
 def build_comp_player_options(
-    raid_id: str,
+    players: list[dict],
     *,
     selected_user_id: str | None = None,
 ) -> list[discord.SelectOption]:
-    players = get_comp_control_players(raid_id)
-
     options: list[discord.SelectOption] = []
 
-    for player in players[:25]:
+    for player in players:
         user_id = str(player.get("user_id"))
 
         options.append(
@@ -98,18 +96,16 @@ def build_comp_action_options(
 class CompPlayerSelect(discord.ui.Select):
     def __init__(
         self,
-        raid_id: str,
+        players: list[dict],
         *,
         selected_user_id: str | None = None,
     ):
-        self.raid_id = str(raid_id)
-
         super().__init__(
             placeholder="Select player...",
             min_values=1,
             max_values=1,
             options=build_comp_player_options(
-                self.raid_id,
+                players,
                 selected_user_id=selected_user_id,
             ),
             row=0,
@@ -292,6 +288,18 @@ class CancelCompButton(discord.ui.Button):
         )
 
 
+class CompPlayerPageButton(discord.ui.Button):
+    def __init__(self, *, label: str, offset: int, disabled: bool):
+        super().__init__(label=label, row=4, disabled=disabled)
+        self.offset = offset
+
+    async def callback(self, interaction: discord.Interaction):
+        view = self.view
+        view.player_offset = self.offset
+        view.selected_user_id = None
+        await view.refresh_panel(interaction)
+
+
 class CompControlView(discord.ui.View):
     def __init__(
         self,
@@ -299,6 +307,7 @@ class CompControlView(discord.ui.View):
         *,
         selected_user_id: str | None = None,
         selected_action: str | None = None,
+        player_offset: int = 0,
     ):
         super().__init__(timeout=120)
 
@@ -306,9 +315,13 @@ class CompControlView(discord.ui.View):
         self.selected_user_id = selected_user_id
         self.selected_action = selected_action
 
+        players = get_comp_control_players(self.raid_id)
+        last_page_offset = max(0, (len(players) - 1) // 25 * 25)
+        self.player_offset = min(player_offset, last_page_offset)
+        next_page_offset = self.player_offset + 25
         self.add_item(
             CompPlayerSelect(
-                self.raid_id,
+                players[self.player_offset:next_page_offset],
                 selected_user_id=self.selected_user_id,
             )
         )
@@ -323,6 +336,17 @@ class CompControlView(discord.ui.View):
         self.add_item(OpenRaidSettingsButton())
         self.add_item(CloseCompControlButton())
         self.add_item(CancelCompButton())
+        if last_page_offset:
+            self.add_item(CompPlayerPageButton(
+                label="Previous Players",
+                offset=max(0, self.player_offset - 25),
+                disabled=self.player_offset == 0,
+            ))
+            self.add_item(CompPlayerPageButton(
+                label="Next Players",
+                offset=next_page_offset,
+                disabled=self.player_offset == last_page_offset,
+            ))
 
     async def refresh_panel(
         self,
@@ -335,5 +359,6 @@ class CompControlView(discord.ui.View):
                 self.raid_id,
                 selected_user_id=self.selected_user_id,
                 selected_action=self.selected_action,
+                player_offset=self.player_offset,
             ),
         )

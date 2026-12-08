@@ -1,5 +1,7 @@
 import discord
 import config
+from constants.raid_types import raid_group_keys, raid_type_label
+from logic.embed.raid_embed_limits import fit_raid_embed_fields
 from utils.emoji_helpers import get_spec_emoji_text
 
 
@@ -67,19 +69,17 @@ def build_comp_embed(comp_data: dict) -> discord.Embed:
         embed.add_field(name="Time", value=f"<t:{start_ts}:t>", inline=True)
         embed.add_field(name="Countdown", value=f"<t:{start_ts}:R>", inline=True)
 
-    group_1 = comp_data.get("group_1", [])
-    group_2 = comp_data.get("group_2", [])
+    raid_type = comp_data.get("raid_type")
+    raid_label = raid_type_label(raid_type)
+    if raid_label:
+        embed.add_field(name="Raid", value=raid_label, inline=False)
 
-    embed.add_field(
-        name="Group 1",
-        value=_group_value(group_1),
-        inline=True,
-    )
-    embed.add_field(
-        name="Group 2",
-        value=_group_value(group_2),
-        inline=True,
-    )
+    for index, key in enumerate(raid_group_keys(raid_type), 1):
+        embed.add_field(
+            name=f"Group {index}",
+            value=_group_value(comp_data.get(key, [])),
+            inline=True,
+        )
 
     bench_players = comp_data.get("bench_players", [])
     late_players = comp_data.get("late_players", [])
@@ -119,4 +119,6 @@ def build_comp_embed(comp_data: dict) -> discord.Embed:
     )
 
     embed.set_footer(text="Composition Tool")
+    if raid_label:
+        fit_raid_embed_fields(embed)
     return embed

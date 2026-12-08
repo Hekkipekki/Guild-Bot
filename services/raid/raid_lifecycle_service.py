@@ -88,6 +88,7 @@ def build_next_recurring_signup(previous_signup: dict, now_ts: int) -> dict:
         leader=previous_signup.get("leader", ""),
         start_ts=next_start_ts,
         channel_id=channel_id,
+        raid_type=previous_signup.get("raid_type"),
     )
 
     signup.update(

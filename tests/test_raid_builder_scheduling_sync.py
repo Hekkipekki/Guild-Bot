@@ -23,7 +23,8 @@ class RaidBuilderSchedulingSyncTests(unittest.TestCase):
         ok, result, error = build_signup_from_raid_data(
             123,
             {
-                "title": "HC SoO",
+                "title": "Hyjal Summit",
+                "raid_type": "hyjal_summit",
                 "description": "Raid",
                 "leader": "Leader",
                 "date": "2026-07-22",
@@ -37,6 +38,7 @@ class RaidBuilderSchedulingSyncTests(unittest.TestCase):
         self.assertTrue(ok)
         self.assertIs(result, signup)
         self.assertIsNone(error)
+        self.assertEqual(build_signup_payload_mock.call_args.kwargs["raid_type"], "hyjal_summit")
         apply_absences_mock.assert_called_once_with(signup)
 
     @patch("views.raid_builder.raid_builder_helpers.apply_scheduled_absences_to_signup")
@@ -56,7 +58,8 @@ class RaidBuilderSchedulingSyncTests(unittest.TestCase):
         ok, result, error = build_signup_from_raid_data(
             123,
             {
-                "title": "HC SoO",
+                "title": "Onyxia’s Lair",
+                "raid_type": "onyxias_lair",
                 "description": "Raid",
                 "leader": "Leader",
                 "date": "2026-07-22",

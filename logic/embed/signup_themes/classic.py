@@ -10,12 +10,13 @@ from logic.embed.summary_helpers import (
     get_summary_icons,
     count_signed_melee_and_ranged,
     build_time_fields,
+    signup_count_text,
 )
 
 
 def build_classic_signup_embed(title: str, description: str, signup: dict) -> discord.Embed:
     users = signup.get("users", {})
-    roster = rebuild_roster(users)
+    roster = rebuild_roster(users, use_legacy_role_limits=not signup.get("raid_type"))
 
     embed = discord.Embed(
         title=title,
@@ -49,7 +50,11 @@ def build_classic_signup_embed(title: str, description: str, signup: dict) -> di
     embed.description = description
 
     embed.add_field(name="Leader", value=f"🏳️ {leader_text}", inline=True)
-    embed.add_field(name="Signups", value=f"{icons['signups']} {total_signed}", inline=True)
+    embed.add_field(
+        name="Signups",
+        value=f"{icons['signups']} {signup_count_text(signup, total_signed)}",
+        inline=True,
+    )
     embed.add_field(name="\u200b", value="\u200b", inline=True)
 
     date_value, time_value, countdown_value = build_time_fields(

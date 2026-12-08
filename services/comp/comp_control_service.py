@@ -5,6 +5,7 @@ from typing import Any
 
 import discord
 
+from constants.raid_types import PARTY_SIZE, raid_group_keys
 from data.attendance_store import load_attendance, save_attendance
 from data.signup_store import find_message_signup, load_signups, save_signups
 from services.comp.comp_message_service import post_comp_message
@@ -28,8 +29,6 @@ STATUS_LIST_KEYS = {
 
 
 PLAYER_LIST_KEYS = [
-    "group_1",
-    "group_2",
     "selected_players",
     "signed_players",
     "bench_players",
@@ -73,7 +72,7 @@ def _replace_pair_list(comp_data: dict, key: str, pairs: list[tuple[str, dict]])
 def _remove_user_from_comp_lists(comp_data: dict, user_id: str) -> None:
     user_id = str(user_id)
 
-    for key in PLAYER_LIST_KEYS:
+    for key in PLAYER_LIST_KEYS + raid_group_keys(comp_data.get("raid_type")):
         pairs = _as_pair_list(comp_data.get(key, []))
         pairs = [(uid, entry) for uid, entry in pairs if str(uid) != user_id]
         _replace_pair_list(comp_data, key, pairs)
@@ -104,26 +103,19 @@ def _add_signed_player(comp_data: dict, user_id: str, entry: dict) -> None:
     signed_players.append((user_id, entry))
     _replace_pair_list(comp_data, "signed_players", signed_players)
 
+    for key in raid_group_keys(comp_data.get("raid_type")):
+        group = _as_pair_list(comp_data.get(key, []))
+        if len(group) < PARTY_SIZE:
+            group.append((user_id, entry))
+            _replace_pair_list(comp_data, key, group)
+            break
+    else:
+        _add_status_player(comp_data, user_id, {**entry, "status": "bench"}, "bench")
+        return
+
     selected_players = _as_pair_list(comp_data.get("selected_players", []))
     selected_players.append((user_id, entry))
     _replace_pair_list(comp_data, "selected_players", selected_players)
-
-    group_1 = _as_pair_list(comp_data.get("group_1", []))
-    group_2 = _as_pair_list(comp_data.get("group_2", []))
-
-    if len(group_1) < 5:
-        group_1.append((user_id, entry))
-    elif len(group_2) < 5:
-        group_2.append((user_id, entry))
-    else:
-        bench_players = _as_pair_list(comp_data.get("bench_players", []))
-        bench_entry = dict(entry)
-        bench_entry["status"] = "bench"
-        bench_players.append((user_id, bench_entry))
-        _replace_pair_list(comp_data, "bench_players", bench_players)
-
-    _replace_pair_list(comp_data, "group_1", group_1)
-    _replace_pair_list(comp_data, "group_2", group_2)
 
     mentions = comp_data.setdefault("mentions", [])
     mention = f"<@{user_id}>"
@@ -164,7 +156,7 @@ def get_comp_control_players(raid_id: int | str) -> list[dict]:
             }
 
     comp_data = signup.get("last_comp_data") or {}
-    for key in PLAYER_LIST_KEYS:
+    for key in PLAYER_LIST_KEYS + raid_group_keys(comp_data.get("raid_type")):
         for user_id, entry in _as_pair_list(comp_data.get(key, [])):
             players_by_id.setdefault(
                 str(user_id),
@@ -209,7 +201,7 @@ async def apply_comp_player_action(
 
     if not entry:
         entry = None
-        for key in PLAYER_LIST_KEYS:
+        for key in PLAYER_LIST_KEYS + raid_group_keys(comp_data.get("raid_type")):
             for uid, item in _as_pair_list(comp_data.get(key, [])):
                 if str(uid) == user_key:
                     entry = dict(item)

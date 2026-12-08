@@ -3,6 +3,8 @@ from zoneinfo import ZoneInfo
 
 import discord
 
+from constants.raid_types import RAID_TYPES, raid_type_label
+
 from services.guild.guild_settings_service import (
     get_default_leader,
     get_default_description,
@@ -60,6 +62,11 @@ def build_preview_embed(guild: discord.Guild, raid_data: dict) -> discord.Embed:
         color=discord.Color.purple(),
     )
     embed.add_field(name="Title", value=title, inline=False)
+    embed.add_field(
+        name="Raid",
+        value=raid_type_label(raid_data.get("raid_type")) or "Select a raid below",
+        inline=False,
+    )
     embed.add_field(name="Description", value=description, inline=False)
     embed.add_field(name="Leader", value=leader, inline=False)
     embed.add_field(name="Date", value=date_str, inline=True)
@@ -75,6 +82,10 @@ def build_signup_from_raid_data(
     guild_id: int,
     raid_data: dict,
 ) -> tuple[bool, dict | None, str | None]:
+    raid_type = raid_data.get("raid_type")
+    if raid_type not in RAID_TYPES:
+        return False, None, "Select a raid before posting."
+
     date_str = (raid_data.get("date") or "").strip()
     time_str = (raid_data.get("time") or "").strip()
 
@@ -102,6 +113,7 @@ def build_signup_from_raid_data(
         leader=raid_data.get("leader", ""),
         start_ts=start_ts,
         channel_id=raid_data.get("channel_id"),
+        raid_type=raid_type,
     )
 
     signup["is_recurring"] = bool(raid_data.get("is_recurring", False))
