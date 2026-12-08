@@ -10,6 +10,10 @@ RETIRED_SETTINGS = (
     "warcraftlogs_guild_id",
     "warcraftlogs_region",
     "warcraftlogs_raid_size",
+    "weakauras_channel_id",
+    "weakauras_message_id",
+    "weakauras_preferences_saved",
+    "hidden_weakaura_items",
 )
 
 
@@ -23,7 +27,6 @@ Migration = Callable[[dict[str, Any]], dict[str, Any]]
 def _migrate_v0_to_v1(settings: dict[str, Any]) -> dict[str, Any]:
     """Add the first explicit schema version and current configurable fields."""
     migrated = deepcopy(settings)
-    migrated.setdefault("hidden_weakaura_items", [])
     migrated.setdefault("raid_weekdays", [2, 6])
     migrated["config_version"] = 1
     return migrated

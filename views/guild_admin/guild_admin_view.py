@@ -6,7 +6,6 @@ from utils.emoji_helpers import parse_button_emoji
 from utils.ui_timing import RAID_CONTROL_AUTO_DELETE_SECONDS
 from views.guild_admin.guild_admin_manage_views import (
     RaidAdminManageChoiceView,
-    WeakAurasChannelManageView,
     SchedulingChannelManageView,
     SignupThemeManageView,
 )
@@ -70,23 +69,6 @@ class SignupThemeSetupButton(discord.ui.Button):
         )
 
 
-class WeakAurasSetupButton(discord.ui.Button):
-    def __init__(self):
-        super().__init__(
-            label="WeakAuras Channel",
-            style=discord.ButtonStyle.secondary,
-            row=1,
-        )
-
-    async def callback(self, interaction: discord.Interaction):
-        await safe_panel_edit(
-            interaction,
-            content="Select the channel to use for WeakAuras posts.",
-            embed=None,
-            view=WeakAurasChannelManageView(),
-        )
-
-
 class SchedulingSetupButton(discord.ui.Button):
     def __init__(self):
         super().__init__(
@@ -144,7 +126,6 @@ class GuildSetupView(discord.ui.View):
         self.add_item(RaidAdminsSetupButton())
         self.add_item(RaidTeamSetupButton())
         self.add_item(SignupThemeSetupButton())
-        self.add_item(WeakAurasSetupButton())
         self.add_item(SchedulingSetupButton())
         self.add_item(ValidateSetupButton())
         self.add_item(CloseSetupButton())

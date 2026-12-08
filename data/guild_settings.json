@@ -9,9 +9,7 @@
     ],
     "default_leader": "",
     "default_description": "",
-    "signup_theme": "classic",
-    "weakauras_channel_id": 1480200691938099263,
-    "weakauras_message_id": 1512111339588554773
+    "signup_theme": "classic"
   },
   "1175174589639303339": {
     "guild_name": "ＥＮＳＩＤＩＧ A",
@@ -19,9 +17,7 @@
     "expected_players": [],
     "default_leader": "",
     "default_description": "",
-    "signup_theme": "classic",
-    "weakauras_channel_id": null,
-    "weakauras_message_id": null
+    "signup_theme": "classic"
   },
   "1423706462773051542": {
     "guild_name": "IDK Fake Guild Group",
@@ -29,8 +25,6 @@
     "expected_players": [],
     "default_leader": "",
     "default_description": "",
-    "signup_theme": "classic",
-    "weakauras_channel_id": null,
-    "weakauras_message_id": null
+    "signup_theme": "classic"
   }
 }

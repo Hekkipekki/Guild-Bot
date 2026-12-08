@@ -120,38 +120,6 @@ def set_signup_theme(guild_id: int, theme: str) -> bool:
     return True
 
 
-def get_weakauras_channel_id(guild_id: int) -> int | None:
-    settings = ensure_guild_settings(guild_id)
-    value = settings.get("weakauras_channel_id")
-
-    if value in (None, "", 0):
-        return None
-
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return None
-
-
-def set_weakauras_channel_id(guild_id: int, channel_id: int | None) -> None:
-    update_guild_settings(guild_id, {"weakauras_channel_id": channel_id})
-
-
-def get_hidden_weakaura_items(guild_id: int) -> list[str]:
-    settings = ensure_guild_settings(guild_id)
-    values = settings.get("hidden_weakaura_items", [])
-    if not isinstance(values, list):
-        return []
-    return [str(value) for value in values]
-
-
-def set_hidden_weakaura_items(guild_id: int, item_keys: list[str]) -> None:
-    update_guild_settings(
-        guild_id,
-        {"hidden_weakaura_items": sorted({str(key) for key in item_keys if key})},
-    )
-
-
 def get_raid_weekdays(guild_id: int) -> list[int]:
     settings = ensure_guild_settings(guild_id)
     values = settings.get("raid_weekdays", DEFAULT_RAID_WEEKDAYS)
@@ -190,28 +158,9 @@ def get_guild_defaults(guild_id: int) -> dict:
         "default_description": str(settings.get("default_description", "") or ""),
         "signup_theme": signup_theme,
         "signup_theme_label": get_signup_theme_label(signup_theme),
-        "weakauras_channel_id": settings.get("weakauras_channel_id"),
-        "hidden_weakaura_items": get_hidden_weakaura_items(guild_id),
         "scheduling_channel_id": settings.get("scheduling_channel_id"),
         "raid_weekdays": get_raid_weekdays(guild_id),
     }
-
-
-def get_weakauras_message_id(guild_id: int) -> int | None:
-    settings = ensure_guild_settings(guild_id)
-    value = settings.get("weakauras_message_id")
-
-    if value in (None, "", 0):
-        return None
-
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return None
-
-
-def set_weakauras_message_id(guild_id: int, message_id: int | None) -> None:
-    update_guild_settings(guild_id, {"weakauras_message_id": message_id})
 
 
 def get_scheduling_channel_id(guild_id: int) -> int | None:

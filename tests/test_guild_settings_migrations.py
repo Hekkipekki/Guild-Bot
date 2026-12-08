@@ -14,7 +14,6 @@ class GuildSettingsMigrationTests(unittest.TestCase):
         self.assertEqual(
             migrated["config_version"], CURRENT_GUILD_SETTINGS_VERSION
         )
-        self.assertEqual(migrated["hidden_weakaura_items"], [])
         self.assertEqual(migrated["raid_weekdays"], [2, 6])
 
     def test_version_one_settings_are_upgraded_to_version_two(self):
@@ -32,22 +31,22 @@ class GuildSettingsMigrationTests(unittest.TestCase):
         migrated = migrate_guild_settings(
             {
                 "raid_weekdays": [1, 4],
-                "hidden_weakaura_items": ["optional.example"],
                 "future_custom_key": {"enabled": True},
             }
         )
 
         self.assertEqual(migrated["raid_weekdays"], [1, 4])
-        self.assertEqual(
-            migrated["hidden_weakaura_items"], ["optional.example"]
-        )
         self.assertEqual(migrated["future_custom_key"], {"enabled": True})
 
-    def test_retired_log_settings_are_removed_from_every_supported_version(self):
+    def test_retired_settings_are_removed_from_every_supported_version(self):
         retired_settings = {
             "warcraftlogs_guild_id": 800007,
             "warcraftlogs_region": "eu",
             "warcraftlogs_raid_size": 25,
+            "weakauras_channel_id": 456,
+            "weakauras_message_id": 789,
+            "weakauras_preferences_saved": True,
+            "hidden_weakaura_items": ["optional.example"],
         }
 
         for version in range(CURRENT_GUILD_SETTINGS_VERSION + 1):
@@ -55,12 +54,14 @@ class GuildSettingsMigrationTests(unittest.TestCase):
                 settings = {
                     "config_version": version,
                     "expected_players": ["123"],
+                    "scheduling_channel_id": 321,
                     **retired_settings,
                 }
 
                 migrated = migrate_guild_settings(settings)
 
                 self.assertEqual(migrated["expected_players"], ["123"])
+                self.assertEqual(migrated["scheduling_channel_id"], 321)
                 self.assertTrue(retired_settings.keys().isdisjoint(migrated))
                 self.assertEqual(settings["warcraftlogs_guild_id"], 800007)
 

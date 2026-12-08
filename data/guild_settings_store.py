@@ -23,9 +23,6 @@ DEFAULT_GUILD_SETTINGS = {
     "default_leader": "",
     "default_description": "",
     "signup_theme": "classic",
-    "weakauras_channel_id": None,
-    "weakauras_message_id": None,
-    "hidden_weakaura_items": [],
     "scheduling_channel_id": None,
     "scheduling_message_id": None,
     "raid_weekdays": [2, 6],
@@ -36,7 +33,6 @@ def _build_default_settings() -> dict[str, Any]:
     defaults = dict(DEFAULT_GUILD_SETTINGS)
     defaults["raid_control_user_ids"] = []
     defaults["expected_players"] = []
-    defaults["hidden_weakaura_items"] = []
     defaults["raid_weekdays"] = [2, 6]
     return defaults
 
@@ -63,13 +59,6 @@ def _normalize_guild_block(block: dict[str, Any]) -> dict[str, Any]:
             valid_weekdays.append(weekday)
 
     normalized["raid_weekdays"] = sorted(valid_weekdays) or [2, 6]
-
-    hidden_items = normalized.get("hidden_weakaura_items", [])
-    if not isinstance(hidden_items, list):
-        hidden_items = []
-    normalized["hidden_weakaura_items"] = sorted(
-        {str(item) for item in hidden_items if item}
-    )
 
     return normalized
 

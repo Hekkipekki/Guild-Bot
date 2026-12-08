@@ -4,7 +4,6 @@ from logic.embed.raid_embed_limits import fit_raid_embed_fields
 
 from services.guild.guild_settings_service import get_guild_defaults
 from services.guild.raid_team_service import get_raid_teams
-from services.guild.weakauras_panel_service import WA_ITEM_LABELS
 from utils.embed_theme import build_panel_embed
 
 
@@ -24,10 +23,8 @@ def build_guild_config_embed(guild: discord.Guild) -> discord.Embed:
 
     raid_admins = settings.get("raid_control_user_ids", [])
     raid_teams = get_raid_teams(guild.id)
-    weakauras_channel_id = settings.get("weakauras_channel_id")
     scheduling_channel_id = settings.get("scheduling_channel_id")
     signup_theme_label = settings.get("signup_theme_label", "Classic")
-    hidden_wa_items = set(settings.get("hidden_weakaura_items", [])).intersection(WA_ITEM_LABELS)
     raid_weekdays = settings.get("raid_weekdays", [2, 6])
 
     raid_admin_text = (
@@ -43,7 +40,6 @@ def build_guild_config_embed(guild: discord.Guild) -> discord.Embed:
     if len(raid_teams) > 10:
         team_lines.append(f"+ {len(raid_teams) - 10} more")
 
-    wa_channel_text = f"<#{weakauras_channel_id}>" if weakauras_channel_id else "-"
     scheduling_channel_text = (
         f"<#{scheduling_channel_id}>" if scheduling_channel_id else "-"
     )
@@ -63,11 +59,6 @@ def build_guild_config_embed(guild: discord.Guild) -> discord.Embed:
     )
     embed.add_field(name="Raid Teams", value="\n".join(team_lines), inline=False)
     embed.add_field(name="Signup Theme", value=signup_theme_label, inline=False)
-    embed.add_field(
-        name="WeakAuras Channel",
-        value=f"{wa_channel_text}\nHidden entries: {len(hidden_wa_items)}",
-        inline=False,
-    )
     embed.add_field(
         name="Scheduling",
         value=f"{scheduling_channel_text}\nRaid days: {raid_days_text}",

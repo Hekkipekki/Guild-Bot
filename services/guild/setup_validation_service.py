@@ -225,26 +225,8 @@ async def repair_panel(
     return await ensure_permanent_panel(bot, guild, panel)
 
 
-async def repair_weakauras_panel(
-    bot: discord.Client,
-    guild: discord.Guild,
-) -> tuple[bool, str]:
-    return await repair_panel(bot, guild, "weakauras")
-
-
 async def repair_scheduling_panel(
     bot: discord.Client,
     guild: discord.Guild,
 ) -> tuple[bool, str]:
     return await repair_panel(bot, guild, "scheduling")
-
-
-async def repair_all_panels(
-    bot: discord.Client,
-    guild: discord.Guild,
-) -> list[str]:
-    results: list[str] = []
-    for panel in PERMANENT_PANELS:
-        _, message = await ensure_permanent_panel(bot, guild, panel)
-        results.append(message)
-    return results

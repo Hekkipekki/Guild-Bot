@@ -5,9 +5,7 @@ import discord
 from services.guild.setup_validation_service import (
     SetupValidationReport,
     ValidationState,
-    repair_all_panels,
     repair_scheduling_panel,
-    repair_weakauras_panel,
     validate_guild_setup,
 )
 from utils.embed_theme import build_panel_embed
@@ -87,27 +85,6 @@ class RefreshValidationButton(discord.ui.Button):
         await _show_report(interaction, content="Validation refreshed.")
 
 
-class RepairWeakAurasButton(discord.ui.Button):
-    def __init__(self):
-        super().__init__(
-            label="Repair WeakAuras",
-            style=discord.ButtonStyle.primary,
-            row=0,
-        )
-
-    async def callback(self, interaction: discord.Interaction):
-        guild = interaction.guild
-        if guild is None:
-            await interaction.response.send_message(
-                "⚠ This command can only be used in a server.", ephemeral=True
-            )
-            return
-
-        await interaction.response.defer()
-        _, message = await repair_weakauras_panel(interaction.client, guild)
-        await _show_report(interaction, content=message)
-
-
 class RepairSchedulingButton(discord.ui.Button):
     def __init__(self):
         super().__init__(
@@ -127,27 +104,6 @@ class RepairSchedulingButton(discord.ui.Button):
         await interaction.response.defer()
         _, message = await repair_scheduling_panel(interaction.client, guild)
         await _show_report(interaction, content=message)
-
-
-class RepairAllButton(discord.ui.Button):
-    def __init__(self):
-        super().__init__(
-            label="Repair All Panels",
-            style=discord.ButtonStyle.success,
-            row=1,
-        )
-
-    async def callback(self, interaction: discord.Interaction):
-        guild = interaction.guild
-        if guild is None:
-            await interaction.response.send_message(
-                "⚠ This command can only be used in a server.", ephemeral=True
-            )
-            return
-
-        await interaction.response.defer()
-        messages = await repair_all_panels(interaction.client, guild)
-        await _show_report(interaction, content="\n".join(messages))
 
 
 class BackToSetupButton(discord.ui.Button):
@@ -180,9 +136,7 @@ class SetupValidationView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=180)
         self.add_item(RefreshValidationButton())
-        self.add_item(RepairWeakAurasButton())
         self.add_item(RepairSchedulingButton())
-        self.add_item(RepairAllButton())
         self.add_item(BackToSetupButton())
 
 

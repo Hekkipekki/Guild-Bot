@@ -45,7 +45,7 @@ def build_setup_help_embed() -> discord.Embed:
             "Set your:\n"
             "• **Admins**\n"
             "• **Raid Teams**\n"
-            "• **WeakAuras Channel**\n\n"
+            "• **Scheduling Channel**\n\n"
             "🚀 __**You're ready**__\n"
             "Admins can create raids using `/raid`.\n\n"
             "💡 *You can always change these settings later in the setup panel.*"
