@@ -10,7 +10,7 @@ from data.scheduling_store import (
 )
 from logic.embed.raid_embed_limits import fit_raid_embed_fields
 from services.guild.guild_settings_service import get_raid_weekdays_by_type
-from services.guild.raid_team_service import DEFAULT_RAID_TEAM_ID, get_raid_teams
+from services.guild.raid_team_service import DEFAULT_RAID_TEAM_ID, get_raid_teams, is_raid_team_archived
 
 
 WEEKDAY_LABELS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
@@ -33,6 +33,8 @@ def get_raid_dates_ahead(
     *,
     team_id: str = DEFAULT_RAID_TEAM_ID,
 ) -> list[date]:
+    if is_raid_team_archived(guild_id, team_id):
+        return []
     weekdays = get_raid_weekdays_by_type(guild_id, team_id).get(raid_type, [])
     return _dates_for_weekdays(weekdays, weeks, min_days_ahead)
 
@@ -199,6 +201,9 @@ async def refresh_scheduling_message(client, guild_id: int | str, panel_id: str)
     panel = get_panel(data, panel_id)
     if not panel:
         return False, "Scheduling panel not found."
+    team_id = panel.get("raid_team_id", DEFAULT_RAID_TEAM_ID)
+    if is_raid_team_archived(guild_id, team_id):
+        return False, "This raid team has been removed."
 
     clear_old_absences(guild_id, panel_id)
     channel_id = panel.get("channel_id")
@@ -209,6 +214,8 @@ async def refresh_scheduling_message(client, guild_id: int | str, panel_id: str)
     try:
         channel = client.get_channel(int(channel_id)) or await client.fetch_channel(int(channel_id))
         message = await channel.fetch_message(int(message_id))
+        if is_raid_team_archived(guild_id, team_id):
+            return False, "This raid team has been removed."
         await message.edit(
             content=None,
             embed=build_scheduling_embed(guild_id, panel_id),

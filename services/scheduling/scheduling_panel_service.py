@@ -12,7 +12,7 @@ from services.guild.guild_settings_service import (
     get_team_scheduling_channel_override,
     set_scheduling_message_id,
 )
-from services.guild.raid_team_service import DEFAULT_RAID_TEAM_ID, get_raid_teams
+from services.guild.raid_team_service import DEFAULT_RAID_TEAM_ID, get_raid_teams, is_raid_team_archived
 from services.panels.permanent_panel_service import PermanentPanelDefinition, ensure_permanent_panel
 from services.scheduling.scheduling_service import (
     build_scheduling_embed,
@@ -43,6 +43,18 @@ async def _retire_scheduling_message(guild: discord.Guild, panel: dict) -> None:
         logger.warning("Could not retire scheduling message %s in guild %s", message_id, guild.id)
 
 
+async def deactivate_team_scheduling_panel(guild: discord.Guild, team_id: str) -> None:
+    data = load_scheduling(guild.id)
+    panel = get_panel(data, scheduling_panel_id(guild.id, team_id))
+    if not panel or not panel.get("message_id"):
+        return
+
+    previous = dict(panel)
+    panel.update(channel_id=None, message_id=None)
+    save_scheduling(guild.id, data)
+    await _retire_scheduling_message(guild, previous)
+
+
 def _scheduling_definition(team_id: str, team_name: str = "") -> PermanentPanelDefinition:
     is_default = team_id == DEFAULT_RAID_TEAM_ID
 
@@ -54,6 +66,8 @@ def _scheduling_definition(team_id: str, team_name: str = "") -> PermanentPanelD
         return (saved,)
 
     def set_message_id(guild_id: int, message_id: int | None):
+        if is_raid_team_archived(guild_id, team_id):
+            return
         set_panel_message_id(guild_id, scheduling_panel_id(guild_id, team_id), message_id)
         if is_default:
             set_scheduling_message_id(guild_id, message_id)
@@ -65,6 +79,8 @@ def _scheduling_definition(team_id: str, team_name: str = "") -> PermanentPanelD
             await _retire_scheduling_message(guild, previous)
             set_message_id(guild.id, None)
 
+        if is_raid_team_archived(guild.id, team_id):
+            raise ValueError("This raid team has been removed.")
         create_scheduling_panel(guild.id, channel.id, team_id)
         clear_old_absences(guild.id, panel_id)
 

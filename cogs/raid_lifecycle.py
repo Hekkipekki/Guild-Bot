@@ -110,6 +110,29 @@ def _sync_attendance_snapshot_if_possible(raid_id: str, signup: dict) -> None:
         print(f"[Lifecycle] Attendance sync failed before cleanup for raid {raid_id}: {e}")
 
 
+async def _post_next_recurring_signup(bot, raid_id: str, signup: dict, now_ts: int) -> bool:
+    guild, channel = await _resolve_signup_channel(bot, signup)
+    # Setup can remove the team while Discord is resolving the channel.
+    if not is_recurring_signup(signup):
+        return True
+    if guild is None or channel is None:
+        print(f"[Lifecycle] Could not create next recurring raid for {raid_id}: channel not found")
+        return False
+
+    next_signup = build_next_recurring_signup(signup, now_ts)
+    scheduled_absences = apply_scheduled_absences_to_signup(next_signup)
+    if scheduled_absences:
+        print(f"[Lifecycle] Applied {scheduled_absences} scheduled absence(s) to next recurring raid from old raid {raid_id}")
+
+    new_message_id = await send_signup_message(_ChannelCtx(guild, channel), next_signup)
+    if not new_message_id:
+        print(f"[Lifecycle] Failed to create next recurring signup for {raid_id}")
+        return False
+
+    print(f"[Lifecycle] Created next recurring raid {new_message_id} from old raid {raid_id}")
+    return True
+
+
 class RaidLifecycleCog(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
@@ -134,34 +157,8 @@ class RaidLifecycleCog(commands.Cog):
             _sync_attendance_snapshot_if_possible(raid_id, signup)
 
             if is_recurring_signup(signup):
-                guild, channel = await _resolve_signup_channel(self.bot, signup)
-
-                if guild is None or channel is None:
-                    print(f"[Lifecycle] Could not create next recurring raid for {raid_id}: channel not found")
+                if not await _post_next_recurring_signup(self.bot, raid_id, signup, now_ts):
                     continue
-
-                next_signup = build_next_recurring_signup(signup, now_ts)
-                scheduled_absences = apply_scheduled_absences_to_signup(next_signup)
-
-                if scheduled_absences:
-                    print(
-                        f"[Lifecycle] Applied {scheduled_absences} scheduled absence(s) "
-                        f"to next recurring raid from old raid {raid_id}"
-                    )
-
-                new_message_id = await send_signup_message(
-                    _ChannelCtx(guild, channel),
-                    next_signup,
-                )
-
-                if not new_message_id:
-                    print(f"[Lifecycle] Failed to create next recurring signup for {raid_id}")
-                    continue
-
-                print(
-                    f"[Lifecycle] Created next recurring raid {new_message_id} "
-                    f"from old raid {raid_id}"
-                )
 
             if remove_signup_by_message_id(raid_id, signup.get("guild_id")):
                 print(f"[Lifecycle] Removed old signup entry {raid_id} from signups.json")

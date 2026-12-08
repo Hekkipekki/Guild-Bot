@@ -2,10 +2,11 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
-from data.guild_settings_store import update_guild_settings
-from data.signup_store import save_signups
+from data.guild_settings_store import get_guild_settings, update_guild_settings
+from data.scheduling_store import get_panel, load_scheduling
+from data.signup_store import load_signups, save_signups
 from logic.embed.signup_embed import build_signup_embed
 from logic.unassigned import get_unassigned_players
 from services.attendance.attendance_report_service import build_attendance_matrix
@@ -13,15 +14,20 @@ from services.attendance.attendance_service import sync_attendance_from_comp
 from services.guild.raid_team_service import (
     DEFAULT_RAID_TEAM_ID,
     OPEN_RAID_TEAM_ID,
+    archive_raid_team,
     get_raid_teams,
+    get_signup_raid_team,
     save_raid_team_name,
     set_raid_team_description,
     set_raid_team_leader,
     update_raid_team_members,
 )
-from services.raid.raid_lifecycle_service import build_next_recurring_signup
+from services.raid.raid_lifecycle_service import build_next_recurring_signup, is_recurring_signup
 from services.raid.raid_template_service import build_raid_data_from_template, save_template
-from views.guild_admin.raid_team_views import RaidTeamDetailView, RaidTeamMembersView, RaidTeamsView
+from services.scheduling.scheduling_service import create_scheduling_panel, set_panel_message_id
+from views.guild_admin.raid_team_views import (
+    ConfirmRaidTeamRemovalView, RaidTeamDetailView, RaidTeamMembersView, RaidTeamRemovalPicker, RaidTeamsView,
+)
 from views.raid_builder.raid_builder_helpers import RaidDraft, build_signup_from_raid_data
 from views.raid_builder.raid_team_select_view import SignupRaidTeamView
 
@@ -32,6 +38,18 @@ class RaidTeamIntegrationTests(unittest.TestCase):
         self.enterContext(patch("data.guild_data.GUILDS_ROOT", Path(directory)))
         self.guild_id = 123
         update_guild_settings(self.guild_id, {"expected_players": [11, "12"]})
+
+    def test_removed_team_is_retained_for_history_but_cannot_be_reused_by_id(self):
+        team_id = save_raid_team_name(self.guild_id, "Hyjal Team")
+        update_raid_team_members(self.guild_id, team_id, [21], remove=False)
+        self.assertEqual(archive_raid_team(self.guild_id, team_id), "Hyjal Team")
+        self.assertIsNone(get_signup_raid_team(self.guild_id, team_id))
+        archived = get_guild_settings(self.guild_id)["raid_teams"][team_id]
+        self.assertTrue(archived["archived"])
+        self.assertEqual(archived["member_ids"], ["21"])
+        self.assertNotEqual(save_raid_team_name(self.guild_id, "Hyjal Team"), team_id)
+        with self.assertRaises(ValueError):
+            archive_raid_team(self.guild_id, DEFAULT_RAID_TEAM_ID)
 
     def test_multiple_teams_preserve_the_default_and_allow_shared_members(self):
         hyjal = save_raid_team_name(self.guild_id, "  Hyjal Team  ")
@@ -139,6 +157,45 @@ class RaidTeamIntegrationTests(unittest.TestCase):
 
 
 class RaidTeamViewTests(unittest.IsolatedAsyncioTestCase):
+    async def test_remove_picks_a_custom_team_and_stops_its_future_schedule(self):
+        directory = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch("data.guild_data.GUILDS_ROOT", Path(directory)))
+        guild_id = 123
+        team_id = save_raid_team_name(guild_id, "Hyjal Team")
+        other_id = save_raid_team_name(guild_id, "Onyxia Team")
+        raid = {"guild_id": guild_id, "raid_team_id": team_id, "users": {"21": {"status": "sign"}},
+                "is_recurring": True, "recurring_interval_days": 7}
+        save_signups({"3": raid}, guild_id)
+        panel_id = create_scheduling_panel(guild_id, 456, team_id)
+        set_panel_message_id(guild_id, panel_id, 789)
+        message = SimpleNamespace(edit=AsyncMock())
+        channel = SimpleNamespace(fetch_message=AsyncMock(return_value=message))
+        guild = SimpleNamespace(id=guild_id, get_channel=Mock(return_value=channel))
+        interaction = SimpleNamespace(
+            guild_id=guild_id, guild=guild, message=None, response=SimpleNamespace(defer=AsyncMock()),
+            permissions=SimpleNamespace(administrator=True),
+        )
+
+        with patch("views.guild_admin.raid_team_views.edit_setup_panel", new_callable=AsyncMock) as edit:
+            await RaidTeamsView(guild_id).remove_team.callback(interaction)
+            picker = edit.call_args.kwargs["view"]
+            self.assertIsInstance(picker, RaidTeamRemovalPicker)
+            self.assertEqual({option.value for option in picker.team_select.options}, {team_id, other_id})
+            await picker.confirm_selection(interaction, team_id)
+            confirm = edit.call_args.kwargs["view"]
+            self.assertIsInstance(confirm, ConfirmRaidTeamRemovalView)
+            self.assertIn(team_id, get_raid_teams(guild_id))
+            self.assertTrue(is_recurring_signup(raid))
+            await confirm.confirm.callback(interaction)
+            self.assertIsInstance(edit.call_args.kwargs["view"], RaidTeamsView)
+
+        self.assertEqual(set(get_raid_teams(guild_id)), {DEFAULT_RAID_TEAM_ID, other_id})
+        self.assertEqual(load_signups(guild_id)["3"], raid)
+        self.assertFalse(is_recurring_signup(raid))
+        self.assertIsNone(get_panel(load_scheduling(guild_id), panel_id)["message_id"])
+        message.edit.assert_awaited_once()
+        self.assertIsNone(message.edit.call_args.kwargs["view"])
+
     async def test_setup_and_raid_builder_expose_named_team_options(self):
         teams = {
             DEFAULT_RAID_TEAM_ID: {"name": "Default Raid Team", "member_ids": ["11"]},

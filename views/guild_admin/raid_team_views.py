@@ -2,8 +2,10 @@ import discord
 
 from logic.embed.raid_embed_limits import fit_raid_embed_fields
 from services.guild.raid_team_service import (
+    DEFAULT_RAID_TEAM_ID,
     MAX_TEAM_DESCRIPTION_LENGTH,
     MAX_TEAM_NAME_LENGTH,
+    archive_raid_team,
     get_raid_teams,
     raid_team_leader_mention,
     save_raid_team_name,
@@ -11,18 +13,19 @@ from services.guild.raid_team_service import (
     set_raid_team_leader,
     update_raid_team_members,
 )
+from services.scheduling.scheduling_panel_service import deactivate_team_scheduling_panel
 from utils.embed_theme import build_panel_embed
 from utils.panel_helpers import send_panel_error
 from utils.ui_timing import SETUP_PANEL_IDLE_SECONDS
 from views.guild_admin.guild_admin_manage_views import BackToSetupButton, show_scheduling_settings
-from views.guild_admin.setup_panel import edit_setup_panel, show_setup_modal
+from views.guild_admin.setup_panel import edit_setup_panel, extend_setup_timer, show_setup_modal
 from views.raid_team_picker import RaidTeamPicker, raid_team_options
 
 
-async def open_raid_teams(interaction: discord.Interaction):
+async def open_raid_teams(interaction: discord.Interaction, *, message: str | None = None):
     await edit_setup_panel(
         interaction,
-        content="Select a team to manage its roster, or create a new team.",
+        content=message or "Select a team to manage its roster, or create a new team.",
         view=RaidTeamsView(interaction.guild_id),
     )
 
@@ -57,10 +60,12 @@ async def open_raid_team(interaction: discord.Interaction, team_id: str):
 
 class RaidTeamsView(RaidTeamPicker):
     def __init__(self, guild_id: int):
+        teams = get_raid_teams(guild_id)
         super().__init__(
-            raid_team_options(get_raid_teams(guild_id)), open_raid_team,
+            raid_team_options(teams), open_raid_team,
             timeout=SETUP_PANEL_IDLE_SECONDS,
         )
+        self.remove_team.disabled = not any(team_id != DEFAULT_RAID_TEAM_ID for team_id in teams)
         self.add_item(BackToSetupButton(row=2))
 
     async def edit_page(self, interaction: discord.Interaction):
@@ -71,6 +76,78 @@ class RaidTeamsView(RaidTeamPicker):
     @discord.ui.button(label="Create Team", style=discord.ButtonStyle.success, row=2)
     async def create_team(self, interaction: discord.Interaction, _button: discord.ui.Button):
         await show_setup_modal(interaction, RaidTeamNameModal())
+
+    @discord.ui.button(label="Remove Raid Team", style=discord.ButtonStyle.danger, row=2)
+    async def remove_team(self, interaction: discord.Interaction, _button: discord.ui.Button):
+        await open_raid_team_removal(interaction)
+
+
+async def open_raid_team_removal(interaction: discord.Interaction):
+    teams = get_raid_teams(interaction.guild_id)
+    teams.pop(DEFAULT_RAID_TEAM_ID, None)
+    if not teams:
+        await open_raid_teams(interaction, message="There are no custom raid teams to remove.")
+        return
+
+    await edit_setup_panel(
+        interaction, content="Select the raid team you want to remove.", view=RaidTeamRemovalPicker(teams),
+    )
+
+
+class RaidTeamRemovalPicker(RaidTeamPicker):
+    def __init__(self, teams: dict):
+        super().__init__(raid_team_options(teams), self.confirm_selection, timeout=SETUP_PANEL_IDLE_SECONDS)
+
+    async def edit_page(self, interaction: discord.Interaction):
+        await edit_setup_panel(interaction, content="Select the raid team you want to remove.", view=self)
+
+    async def confirm_selection(self, interaction: discord.Interaction, team_id: str):
+        team = get_raid_teams(interaction.guild_id).get(team_id)
+        if team is None:
+            await open_raid_team_removal(interaction)
+            return
+
+        name = discord.utils.escape_markdown(team["name"])
+        await edit_setup_panel(
+            interaction,
+            content=(
+                f"Remove **{name}**? Its scheduling panel and future recurring posts will stop. "
+                "Existing signups and attendance history will be kept."
+            ),
+            view=ConfirmRaidTeamRemovalView(team_id),
+        )
+
+    @discord.ui.button(label="Back", row=2)
+    async def back(self, interaction: discord.Interaction, _button: discord.ui.Button):
+        await open_raid_teams(interaction)
+
+
+class ConfirmRaidTeamRemovalView(discord.ui.View):
+    def __init__(self, team_id: str):
+        super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
+        self.team_id = team_id
+
+    @discord.ui.button(label="Confirm Removal", style=discord.ButtonStyle.danger)
+    async def confirm(self, interaction: discord.Interaction, _button: discord.ui.Button):
+        guild = interaction.guild
+        if guild is None or not interaction.permissions.administrator:
+            await send_panel_error(interaction, "You must be a server administrator to remove a raid team.")
+            return
+
+        extend_setup_timer(interaction)
+        await interaction.response.defer()
+        try:
+            name = archive_raid_team(guild.id, self.team_id)
+        except ValueError as error:
+            await open_raid_teams(interaction, message=str(error))
+            return
+
+        await deactivate_team_scheduling_panel(guild, self.team_id)
+        await open_raid_teams(interaction, message=f"Removed **{discord.utils.escape_markdown(name)}**.")
+
+    @discord.ui.button(label="Back", style=discord.ButtonStyle.secondary)
+    async def back(self, interaction: discord.Interaction, _button: discord.ui.Button):
+        await open_raid_team_removal(interaction)
 
 
 class RaidTeamNameModal(discord.ui.Modal):

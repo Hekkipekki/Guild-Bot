@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from services.guild.raid_team_service import is_raid_team_archived
 from services.signup.signup_preset_service import build_signup_payload
 
 
@@ -26,7 +27,11 @@ def is_recurring_signup(signup: dict) -> bool:
 
     interval = signup.get("recurring_interval_days")
 
-    return isinstance(interval, int) and interval > 0
+    if not isinstance(interval, int) or interval <= 0:
+        return False
+
+    guild_id = signup.get("guild_id")
+    return not guild_id or not is_raid_team_archived(guild_id, signup.get("raid_team_id"))
 
 
 def calculate_next_start_ts(

@@ -22,12 +22,36 @@ def _teams_from_settings(settings: dict) -> dict:
             "leader_id": default_team.get("leader_id"),
             "description": default_team.get("description", ""),
         },
-        **{team_id: team for team_id, team in saved_teams.items() if team_id != DEFAULT_RAID_TEAM_ID},
+        **{
+            team_id: team for team_id, team in saved_teams.items()
+            if team_id != DEFAULT_RAID_TEAM_ID and not team.get("archived")
+        },
     }
 
 
 def get_raid_teams(guild_id: int) -> dict:
     return _teams_from_settings(get_guild_settings(guild_id))
+
+
+def is_raid_team_archived(guild_id: int | str, team_id: str | None) -> bool:
+    if team_id in (None, DEFAULT_RAID_TEAM_ID, OPEN_RAID_TEAM_ID):
+        return False
+    teams = get_guild_settings(guild_id).get("raid_teams") or {}
+    return bool(teams.get(team_id, {}).get("archived"))
+
+
+def archive_raid_team(guild_id: int, team_id: str) -> str:
+    if team_id in (DEFAULT_RAID_TEAM_ID, OPEN_RAID_TEAM_ID):
+        raise ValueError("The default raid team and Open Signup cannot be removed.")
+    settings = get_guild_settings(guild_id)
+    teams = dict(settings.get("raid_teams") or {})
+    team = teams.get(team_id)
+    if not team or team.get("archived"):
+        raise ValueError("This raid team is no longer available.")
+
+    teams[team_id] = {**team, "archived": True}
+    update_guild_settings(guild_id, {"raid_teams": teams})
+    return team["name"]
 
 
 def get_signup_raid_team(guild_id: int, team_id: str) -> dict | None:
