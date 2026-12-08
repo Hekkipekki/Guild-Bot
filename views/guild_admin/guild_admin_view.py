@@ -1,17 +1,14 @@
-import asyncio
 import discord
 
-from utils.discord_utils import delete_interaction_after
 from utils.emoji_helpers import parse_button_emoji
-from utils.ui_timing import RAID_CONTROL_AUTO_DELETE_SECONDS
+from utils.ui_timing import SETUP_PANEL_IDLE_SECONDS
 from views.guild_admin.guild_admin_manage_views import (
     RaidAdminManageChoiceView,
     SchedulingChannelManageView,
-    SignupThemeManageView,
 )
 from views.guild_admin.setup_validation_view import open_setup_validation
 from views.guild_admin.raid_team_views import open_raid_teams
-from utils.panel_helpers import safe_panel_edit
+from views.guild_admin.setup_panel import edit_setup_panel
 
 
 class RaidAdminsSetupButton(discord.ui.Button):
@@ -23,7 +20,7 @@ class RaidAdminsSetupButton(discord.ui.Button):
         )
 
     async def callback(self, interaction: discord.Interaction):
-        await safe_panel_edit(
+        await edit_setup_panel(
             interaction,
             content="Manage who can create and manage raid signups.",
             embed=None,
@@ -43,32 +40,6 @@ class RaidTeamSetupButton(discord.ui.Button):
         await open_raid_teams(interaction)
 
 
-class SignupThemeSetupButton(discord.ui.Button):
-    def __init__(self):
-        super().__init__(
-            label="Signup Theme",
-            style=discord.ButtonStyle.secondary,
-            row=1,
-        )
-
-    async def callback(self, interaction: discord.Interaction):
-        guild = interaction.guild
-
-        if guild is None:
-            await interaction.response.send_message(
-                "⚠ This command can only be used in a server.",
-                ephemeral=True,
-            )
-            return
-
-        await safe_panel_edit(
-            interaction,
-            content="Select the signup embed layout theme for new raids.",
-            embed=None,
-            view=SignupThemeManageView(guild.id),
-        )
-
-
 class SchedulingSetupButton(discord.ui.Button):
     def __init__(self):
         super().__init__(
@@ -78,7 +49,7 @@ class SchedulingSetupButton(discord.ui.Button):
         )
 
     async def callback(self, interaction: discord.Interaction):
-        await safe_panel_edit(
+        await edit_setup_panel(
             interaction,
             content="Select the channel to use for raid scheduling.",
             embed=None,
@@ -108,24 +79,20 @@ class CloseSetupButton(discord.ui.Button):
         )
 
     async def callback(self, interaction: discord.Interaction):
-        await safe_panel_edit(
+        await edit_setup_panel(
             interaction,
             content="Setup closed.",
             embed=None,
             view=None,
         )
-        asyncio.create_task(
-            delete_interaction_after(interaction, RAID_CONTROL_AUTO_DELETE_SECONDS)
-        )
 
 
 class GuildSetupView(discord.ui.View):
     def __init__(self):
-        super().__init__(timeout=120)
+        super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
 
         self.add_item(RaidAdminsSetupButton())
         self.add_item(RaidTeamSetupButton())
-        self.add_item(SignupThemeSetupButton())
         self.add_item(SchedulingSetupButton())
         self.add_item(ValidateSetupButton())
         self.add_item(CloseSetupButton())

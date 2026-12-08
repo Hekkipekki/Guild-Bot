@@ -108,18 +108,6 @@ def get_signup_theme(guild_id: int) -> str:
     return theme
 
 
-def get_signup_theme_label(theme: str) -> str:
-    return VALID_SIGNUP_THEMES.get(theme, "Classic")
-
-
-def set_signup_theme(guild_id: int, theme: str) -> bool:
-    if theme not in VALID_SIGNUP_THEMES:
-        return False
-
-    update_guild_settings(guild_id, {"signup_theme": theme})
-    return True
-
-
 def get_raid_weekdays(guild_id: int) -> list[int]:
     settings = ensure_guild_settings(guild_id)
     values = settings.get("raid_weekdays", DEFAULT_RAID_WEEKDAYS)
@@ -148,7 +136,6 @@ def set_raid_weekdays(guild_id: int, weekdays: list[int]) -> bool:
 
 def get_guild_defaults(guild_id: int) -> dict:
     settings = ensure_guild_settings(guild_id)
-    signup_theme = get_signup_theme(guild_id)
 
     return {
         "guild_name": str(settings.get("guild_name", "") or ""),
@@ -156,8 +143,6 @@ def get_guild_defaults(guild_id: int) -> dict:
         "expected_players": [str(x) for x in settings.get("expected_players", [])],
         "default_leader": str(settings.get("default_leader", "") or ""),
         "default_description": str(settings.get("default_description", "") or ""),
-        "signup_theme": signup_theme,
-        "signup_theme_label": get_signup_theme_label(signup_theme),
         "scheduling_channel_id": settings.get("scheduling_channel_id"),
         "raid_weekdays": get_raid_weekdays(guild_id),
     }

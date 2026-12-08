@@ -9,6 +9,8 @@ from services.guild.setup_validation_service import (
     validate_guild_setup,
 )
 from utils.embed_theme import build_panel_embed
+from utils.ui_timing import SETUP_PANEL_IDLE_SECONDS
+from views.guild_admin.setup_panel import edit_setup_panel, extend_setup_timer
 
 
 _STATE_ICON = {
@@ -62,11 +64,13 @@ async def _show_report(
             )
         return
 
+    extend_setup_timer(interaction)
     if not interaction.response.is_done():
         await interaction.response.defer()
 
     report = await validate_guild_setup(guild)
-    await interaction.edit_original_response(
+    await edit_setup_panel(
+        interaction,
         content=content,
         embed=build_setup_validation_embed(guild, report),
         view=SetupValidationView(),
@@ -101,6 +105,7 @@ class RepairSchedulingButton(discord.ui.Button):
             )
             return
 
+        extend_setup_timer(interaction)
         await interaction.response.defer()
         _, message = await repair_scheduling_panel(interaction.client, guild)
         await _show_report(interaction, content=message)
@@ -125,7 +130,8 @@ class BackToSetupButton(discord.ui.Button):
         from views.guild_admin.guild_admin_helpers import build_guild_config_embed
         from views.guild_admin.guild_admin_view import GuildSetupView
 
-        await interaction.response.edit_message(
+        await edit_setup_panel(
+            interaction,
             content=None,
             embed=build_guild_config_embed(guild),
             view=GuildSetupView(),
@@ -134,7 +140,7 @@ class BackToSetupButton(discord.ui.Button):
 
 class SetupValidationView(discord.ui.View):
     def __init__(self):
-        super().__init__(timeout=180)
+        super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
         self.add_item(RefreshValidationButton())
         self.add_item(RepairSchedulingButton())
         self.add_item(BackToSetupButton())

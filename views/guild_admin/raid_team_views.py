@@ -10,13 +10,15 @@ from services.guild.raid_team_service import (
     update_raid_team_members,
 )
 from utils.embed_theme import build_panel_embed
-from utils.panel_helpers import safe_panel_edit, send_panel_error
+from utils.panel_helpers import send_panel_error
+from utils.ui_timing import SETUP_PANEL_IDLE_SECONDS
 from views.guild_admin.guild_admin_manage_views import BackToSetupButton
+from views.guild_admin.setup_panel import edit_setup_panel, show_setup_modal
 from views.raid_team_picker import RaidTeamPicker, raid_team_options
 
 
 async def open_raid_teams(interaction: discord.Interaction):
-    await safe_panel_edit(
+    await edit_setup_panel(
         interaction,
         content="Select a team to manage its roster, or create a new team.",
         view=RaidTeamsView(interaction.guild_id),
@@ -41,24 +43,35 @@ async def open_raid_team(interaction: discord.Interaction, team_id: str):
         value="\n".join(f"<@{user_id}>" for user_id in members) or "No members yet.",
     )
     fit_raid_embed_fields(embed)
-    await safe_panel_edit(
+    await edit_setup_panel(
         interaction, embed=embed, view=RaidTeamDetailView(team_id, team["name"]),
     )
 
 
 class RaidTeamsView(RaidTeamPicker):
     def __init__(self, guild_id: int):
-        super().__init__(raid_team_options(get_raid_teams(guild_id)), open_raid_team)
+        super().__init__(
+            raid_team_options(get_raid_teams(guild_id)), open_raid_team,
+            timeout=SETUP_PANEL_IDLE_SECONDS,
+        )
         self.add_item(BackToSetupButton(row=2))
+
+    async def edit_page(self, interaction: discord.Interaction):
+        await edit_setup_panel(
+            interaction, content=discord.utils.MISSING, embed=discord.utils.MISSING, view=self,
+        )
 
     @discord.ui.button(label="Create Team", style=discord.ButtonStyle.success, row=2)
     async def create_team(self, interaction: discord.Interaction, _button: discord.ui.Button):
-        await interaction.response.send_modal(RaidTeamNameModal())
+        await show_setup_modal(interaction, RaidTeamNameModal())
 
 
 class RaidTeamNameModal(discord.ui.Modal):
     def __init__(self, *, team_id: str | None = None, name: str = ""):
-        super().__init__(title="Rename Raid Team" if team_id else "Create Raid Team")
+        super().__init__(
+            title="Rename Raid Team" if team_id else "Create Raid Team",
+            timeout=SETUP_PANEL_IDLE_SECONDS,
+        )
         self.team_id = team_id
         self.team_name = discord.ui.TextInput(
             label="Team name", default=name or None, max_length=MAX_TEAM_NAME_LENGTH,
@@ -76,12 +89,12 @@ class RaidTeamNameModal(discord.ui.Modal):
 
 class RaidTeamDetailView(discord.ui.View):
     def __init__(self, team_id: str, name: str):
-        super().__init__(timeout=120)
+        super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
         self.team_id = team_id
         self.name = name
 
     async def _edit_members(self, interaction: discord.Interaction, *, remove: bool):
-        await safe_panel_edit(
+        await edit_setup_panel(
             interaction,
             content="Select Discord members, then click Confirm.",
             view=RaidTeamMembersView(self.team_id, remove=remove),
@@ -97,11 +110,13 @@ class RaidTeamDetailView(discord.ui.View):
 
     @discord.ui.button(label="Rename Team", row=0)
     async def rename_team(self, interaction: discord.Interaction, _button: discord.ui.Button):
-        await interaction.response.send_modal(RaidTeamNameModal(team_id=self.team_id, name=self.name))
+        await show_setup_modal(
+            interaction, RaidTeamNameModal(team_id=self.team_id, name=self.name),
+        )
 
     @discord.ui.button(label="Default Raid Leader", row=0)
     async def default_leader(self, interaction: discord.Interaction, _button: discord.ui.Button):
-        await safe_panel_edit(
+        await edit_setup_panel(
             interaction,
             content="Select the Discord member to use as this team's default raid leader.",
             view=RaidTeamLeaderView(self.team_id),
@@ -114,7 +129,7 @@ class RaidTeamDetailView(discord.ui.View):
 
 class RaidTeamLeaderView(discord.ui.View):
     def __init__(self, team_id: str):
-        super().__init__(timeout=120)
+        super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
         self.team_id = team_id
 
     async def _save(self, interaction: discord.Interaction, user_id: int | None):
@@ -144,7 +159,7 @@ class RaidTeamLeaderView(discord.ui.View):
 
 class RaidTeamMembersView(discord.ui.View):
     def __init__(self, team_id: str, *, remove: bool):
-        super().__init__(timeout=120)
+        super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
         self.team_id = team_id
         self.remove = remove
         self.member_ids: list[int] = []
@@ -155,7 +170,8 @@ class RaidTeamMembersView(discord.ui.View):
     async def select_members(self, interaction: discord.Interaction, users: discord.ui.UserSelect):
         self.member_ids = [member.id for member in users.values if self.remove or not member.bot]
         action = "remove" if self.remove else "add"
-        await interaction.response.edit_message(
+        await edit_setup_panel(
+            interaction,
             content=f"Selected {len(self.member_ids)} member(s) to {action}. Click Confirm.",
             view=self,
         )

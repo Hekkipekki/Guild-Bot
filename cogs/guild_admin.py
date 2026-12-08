@@ -1,17 +1,13 @@
-import asyncio
-
 import discord
 from discord import app_commands
 from discord.ext import commands
 from data.guild_data import ensure_guild_files
 
-from utils.discord_utils import send_ephemeral_error, delete_interaction_after
-from utils.ui_timing import (
-    ERROR_MESSAGE_AUTO_DELETE_SECONDS,
-    SLASH_PANEL_AUTO_DELETE_SECONDS,
-)
+from utils.discord_utils import send_ephemeral_error
+from utils.ui_timing import ERROR_MESSAGE_AUTO_DELETE_SECONDS
 from views.guild_admin.guild_admin_helpers import build_guild_config_embed
 from views.guild_admin.guild_admin_view import GuildSetupView
+from views.guild_admin.setup_panel import start_setup_timer
 
 
 def _is_guild_admin(interaction: discord.Interaction) -> bool:
@@ -64,9 +60,7 @@ class GuildAdminCommands(commands.Cog):
             view=GuildSetupView(),
             ephemeral=True,
         )
-        asyncio.create_task(
-            delete_interaction_after(interaction, SLASH_PANEL_AUTO_DELETE_SECONDS)
-        )
+        await start_setup_timer(interaction)
 
 
 async def setup(bot):

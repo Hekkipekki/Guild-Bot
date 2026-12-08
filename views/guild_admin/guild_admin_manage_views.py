@@ -1,21 +1,16 @@
-import asyncio
 import discord
 
 from services.guild.guild_settings_service import (
-    VALID_SIGNUP_THEMES,
     add_raid_control_user,
     remove_raid_control_user,
     get_raid_weekdays,
     set_raid_weekdays,
-    get_signup_theme,
-    set_signup_theme,
     set_scheduling_channel_id,
 )
 
-from utils.discord_utils import delete_interaction_after
 from utils.emoji_helpers import parse_button_emoji
-from utils.ui_timing import RAID_CONTROL_AUTO_DELETE_SECONDS
-from utils.panel_helpers import safe_panel_edit
+from utils.ui_timing import SETUP_PANEL_IDLE_SECONDS
+from views.guild_admin.setup_panel import edit_setup_panel, extend_setup_timer
 from views.guild_admin.guild_admin_helpers import build_guild_config_embed
 
 
@@ -34,14 +29,11 @@ async def _return_to_setup_overview(
 
     from views.guild_admin.guild_admin_view import GuildSetupView
 
-    await safe_panel_edit(
+    await edit_setup_panel(
         interaction,
         content=content,
         embed=build_guild_config_embed(guild),
         view=GuildSetupView(),
-    )
-    asyncio.create_task(
-        delete_interaction_after(interaction, RAID_CONTROL_AUTO_DELETE_SECONDS)
     )
 
 
@@ -76,7 +68,8 @@ class PendingUserSelect(discord.ui.UserSelect):
 
         view.selected_user_ids = [member.id for member in self.values]
         mentions = ", ".join(member.mention for member in self.values)
-        await interaction.response.edit_message(
+        await edit_setup_panel(
+            interaction,
             content=(
                 f"Selected: {mentions}\n\n"
                 "Click **Confirm** to save these changes, or **Back** to cancel."
@@ -124,7 +117,7 @@ class ConfirmUserSelectionButton(discord.ui.Button):
 
 class ConfirmUserSelectionView(discord.ui.View):
     def __init__(self, *, mode: str):
-        super().__init__(timeout=120)
+        super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
         self.mode = mode
         self.selected_user_ids: list[int] = []
         self.add_item(PendingUserSelect(mode=mode))
@@ -132,70 +125,13 @@ class ConfirmUserSelectionView(discord.ui.View):
         self.add_item(BackToSetupButton(row=1))
 
 
-class SignupThemeSelect(discord.ui.Select):
-    def __init__(self, guild_id: int):
-        current_theme = get_signup_theme(guild_id)
-        options = [
-            discord.SelectOption(
-                label=label,
-                value=theme,
-                description=_theme_description(theme),
-                default=theme == current_theme,
-            )
-            for theme, label in VALID_SIGNUP_THEMES.items()
-        ]
-        super().__init__(
-            placeholder="Select signup embed theme...",
-            min_values=1,
-            max_values=1,
-            options=options,
-            row=0,
-        )
-
-    async def callback(self, interaction: discord.Interaction):
-        guild = interaction.guild
-        if guild is None:
-            await interaction.response.send_message(
-                "⚠ This command can only be used in a server.", ephemeral=True
-            )
-            return
-
-        selected_theme = self.values[0]
-        if not set_signup_theme(guild.id, selected_theme):
-            await _return_to_setup_overview(
-                interaction, content="⚠ Invalid signup theme selected."
-            )
-            return
-
-        label = VALID_SIGNUP_THEMES.get(selected_theme, selected_theme)
-        await _return_to_setup_overview(
-            interaction, content=f"✅ Signup theme set to **{label}**."
-        )
-
-
-def _theme_description(theme: str) -> str:
-    descriptions = {
-        "classic": "Current stable signup layout.",
-        "compact": "Compact Raid-Helper-inspired layout.",
-        "split_by_class": "Class-grouped signup layout.",
-    }
-    return descriptions.get(theme, "Signup layout theme.")
-
-
-class SignupThemeManageView(discord.ui.View):
-    def __init__(self, guild_id: int):
-        super().__init__(timeout=120)
-        self.add_item(SignupThemeSelect(guild_id))
-        self.add_item(BackToSetupButton())
-
-
 class RaidAdminManageChoiceView(discord.ui.View):
     def __init__(self):
-        super().__init__(timeout=120)
+        super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
 
     @discord.ui.button(label="Add Admin", style=discord.ButtonStyle.secondary, row=0)
     async def add_admin(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await safe_panel_edit(
+        await edit_setup_panel(
             interaction,
             content="Select users, then click Confirm.",
             embed=None,
@@ -204,7 +140,7 @@ class RaidAdminManageChoiceView(discord.ui.View):
 
     @discord.ui.button(label="Remove Admin", style=discord.ButtonStyle.secondary, row=0)
     async def remove_admin(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await safe_panel_edit(
+        await edit_setup_panel(
             interaction,
             content="Select users, then click Confirm.",
             embed=None,
@@ -252,7 +188,7 @@ class SchedulingChannelSelect(discord.ui.ChannelSelect):
 
         channel = self.values[0]
         set_scheduling_channel_id(guild.id, channel.id)
-        await safe_panel_edit(
+        await edit_setup_panel(
             interaction,
             content=(
                 f"Scheduling channel: {channel.mention}\n"
@@ -284,7 +220,8 @@ class RaidWeekdaysSelect(discord.ui.Select):
             return
         view.selected_weekdays = [int(value) for value in self.values]
         labels = [label for day, label in WEEKDAY_OPTIONS if day in view.selected_weekdays]
-        await interaction.response.edit_message(
+        await edit_setup_panel(
+            interaction,
             content=(
                 f"Selected raid days: **{', '.join(labels)}**\n\n"
                 "Click **Confirm** to save."
@@ -314,6 +251,7 @@ class RaidWeekdaysConfirmButton(discord.ui.Button):
 
         from services.scheduling.scheduling_panel_service import ensure_scheduling_panel_for_guild
 
+        extend_setup_timer(interaction)
         _, message = await ensure_scheduling_panel_for_guild(interaction.client, guild)
         labels = [label for day, label in WEEKDAY_OPTIONS if day in view.selected_weekdays]
         await _return_to_setup_overview(
@@ -324,7 +262,7 @@ class RaidWeekdaysConfirmButton(discord.ui.Button):
 
 class RaidWeekdaysManageView(discord.ui.View):
     def __init__(self, guild_id: int):
-        super().__init__(timeout=120)
+        super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
         self.selected_weekdays = get_raid_weekdays(guild_id)
         self.add_item(RaidWeekdaysSelect(guild_id))
         self.add_item(RaidWeekdaysConfirmButton())
@@ -333,6 +271,6 @@ class RaidWeekdaysManageView(discord.ui.View):
 
 class SchedulingChannelManageView(discord.ui.View):
     def __init__(self):
-        super().__init__(timeout=120)
+        super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
         self.add_item(SchedulingChannelSelect())
         self.add_item(BackToSetupButton())

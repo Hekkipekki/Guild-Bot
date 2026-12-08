@@ -13,8 +13,9 @@ class RaidTeamPicker(discord.ui.View):
         on_select: TeamCallback,
         *,
         selected_id: str | None = None,
+        timeout: float = 120,
     ):
-        super().__init__(timeout=120)
+        super().__init__(timeout=timeout)
         self.options = options
         self.on_select = on_select
         self.offset = next(
@@ -46,12 +47,15 @@ class RaidTeamPicker(discord.ui.View):
     async def previous_page(self, interaction: discord.Interaction):
         self.offset = max(0, self.offset - PAGE_SIZE)
         self._update_page()
-        await interaction.response.edit_message(view=self)
+        await self.edit_page(interaction)
 
     async def next_page(self, interaction: discord.Interaction):
         if self.offset + PAGE_SIZE < len(self.options):
             self.offset += PAGE_SIZE
         self._update_page()
+        await self.edit_page(interaction)
+
+    async def edit_page(self, interaction: discord.Interaction):
         await interaction.response.edit_message(view=self)
 
 

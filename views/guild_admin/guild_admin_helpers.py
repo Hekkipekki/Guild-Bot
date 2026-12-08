@@ -24,7 +24,6 @@ def build_guild_config_embed(guild: discord.Guild) -> discord.Embed:
     raid_admins = settings.get("raid_control_user_ids", [])
     raid_teams = get_raid_teams(guild.id)
     scheduling_channel_id = settings.get("scheduling_channel_id")
-    signup_theme_label = settings.get("signup_theme_label", "Classic")
     raid_weekdays = settings.get("raid_weekdays", [2, 6])
 
     raid_admin_text = (
@@ -58,7 +57,6 @@ def build_guild_config_embed(guild: discord.Guild) -> discord.Embed:
         inline=False,
     )
     embed.add_field(name="Raid Teams", value="\n".join(team_lines), inline=False)
-    embed.add_field(name="Signup Theme", value=signup_theme_label, inline=False)
     embed.add_field(
         name="Scheduling",
         value=f"{scheduling_channel_text}\nRaid days: {raid_days_text}",
