@@ -64,9 +64,9 @@ class BackToSetupButton(discord.ui.Button):
 class PendingUserSelect(discord.ui.UserSelect):
     def __init__(self, *, mode: str):
         self.mode = mode
-        action = "add" if mode == "add" else "remove"
+        placeholder = "Select users to add as admins" if mode == "add" else "Select admins to remove"
         super().__init__(
-            placeholder=f"Select users to {action} as raid admins / leaders...",
+            placeholder=placeholder,
             min_values=1,
             max_values=25,
             row=0,
@@ -121,7 +121,7 @@ class ConfirmUserSelectionButton(discord.ui.Button):
 
         await _return_to_setup_overview(
             interaction,
-            content=f"✅ Updated raid admins / leaders. Changed {changed} user(s).",
+            content=f"✅ Updated admins. Changed {changed} user(s).",
         )
 
 
@@ -196,7 +196,7 @@ class RaidAdminManageChoiceView(discord.ui.View):
     def __init__(self):
         super().__init__(timeout=120)
 
-    @discord.ui.button(label="Add Leader", style=discord.ButtonStyle.secondary, row=0)
+    @discord.ui.button(label="Add Admin", style=discord.ButtonStyle.secondary, row=0)
     async def add_admin(self, interaction: discord.Interaction, button: discord.ui.Button):
         await safe_panel_edit(
             interaction,
@@ -205,7 +205,7 @@ class RaidAdminManageChoiceView(discord.ui.View):
             view=ConfirmUserSelectionView(mode="add"),
         )
 
-    @discord.ui.button(label="Remove Leader", style=discord.ButtonStyle.secondary, row=0)
+    @discord.ui.button(label="Remove Admin", style=discord.ButtonStyle.secondary, row=0)
     async def remove_admin(self, interaction: discord.Interaction, button: discord.ui.Button):
         await safe_panel_edit(
             interaction,

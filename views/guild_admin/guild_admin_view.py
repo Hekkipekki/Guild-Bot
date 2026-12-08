@@ -18,7 +18,7 @@ from utils.panel_helpers import safe_panel_edit
 class RaidAdminsSetupButton(discord.ui.Button):
     def __init__(self):
         super().__init__(
-            label="Raid Admin & Leader",
+            label="Admins",
             style=discord.ButtonStyle.secondary,
             row=0,
         )
@@ -26,7 +26,7 @@ class RaidAdminsSetupButton(discord.ui.Button):
     async def callback(self, interaction: discord.Interaction):
         await safe_panel_edit(
             interaction,
-            content="Manage raid admins / leaders.",
+            content="Manage who can create and manage raid signups.",
             embed=None,
             view=RaidAdminManageChoiceView(),
         )

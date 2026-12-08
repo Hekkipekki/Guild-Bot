@@ -43,11 +43,11 @@ def build_setup_help_embed() -> discord.Embed:
             "Run `/setup` as a server administrator.\n\n"
             "⚙️ __**Configure the bot**__\n"
             "Set your:\n"
-            "• **Raid Admins / Leaders**\n"
-            "• **Raid Team**\n"
+            "• **Admins**\n"
+            "• **Raid Teams**\n"
             "• **WeakAuras Channel**\n\n"
             "🚀 __**You're ready**__\n"
-            "Raid leaders can now create raids using `/raid`.\n\n"
+            "Admins can create raids using `/raid`.\n\n"
             "💡 *You can always change these settings later in the setup panel.*"
         ),
     )
@@ -109,7 +109,7 @@ def build_attendance_help_embed() -> discord.Embed:
             "• **Absent players**\n"
             "• **Not selected / no-sign players**\n\n"
             "🔄 __**Can it be changed?**__\n"
-            "Yes — raid leaders can edit attendance later.\n\n"
+            "Admins can edit attendance through Raid Control.\n\n"
             "📈 __**View attendance**__\n"
             "Use `/attendance` to see reports.\n\n"
             "💡 *Attendance always reflects the comp at the time it was posted.*"

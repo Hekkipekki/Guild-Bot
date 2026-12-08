@@ -57,7 +57,7 @@ def build_guild_config_embed(guild: discord.Guild) -> discord.Embed:
     )
 
     embed.add_field(
-        name="Raid Admins / Leaders",
+        name="Admins",
         value=raid_admin_text,
         inline=False,
     )
