@@ -13,9 +13,9 @@ from services.raid.raid_template_service import (
     overwrite_template,
     save_template,
 )
-from views.raid_builder.raid_builder_helpers import build_signup_from_raid_data
+from views.raid_builder.raid_builder_helpers import RaidDraft, build_signup_from_raid_data
+from views.raid_builder.raid_builder_steps import RaidStep, build_raid_step
 from views.raid_builder.raid_builder_view import RaidBuilderView
-from views.raid_builder.raid_builder_selects import RaidTypeSelect
 from views.signup.comp.comp_control_view import CompControlView, CompPlayerSelect
 
 
@@ -75,6 +75,28 @@ class RaidTypeTests(unittest.TestCase):
                 self.assertLessEqual(len(embed), 6000)
         self.assertTrue(all(entry["status"] == "sign" for entry in users.values()))
 
+    def test_role_columns_place_healers_under_tanks_and_keep_other_statuses_below(self):
+        for raid_type, (_, size) in RAID_TYPES.items():
+            with self.subTest(raid_type=raid_type):
+                names = {"Tank": "TankOne", "Healer": "HealerOne", "Melee": "MeleeOne", "Ranged": "RangedOne"}
+                users = {
+                    str(index): {"name": name, "role": role, "status": "sign"}
+                    for index, (role, name) in enumerate(names.items())
+                }
+                for index in range(len(users), size):
+                    users[str(index)] = {"name": f"Ranged {index}", "role": "Ranged", "status": "sign"}
+                users["99"] = {"name": "AwayOne", "status": "absence"}
+                embed = build_signup_embed("Raid", "", {"raid_type": raid_type, "users": users})
+                tank, melee, ranged = embed.fields[7:10]
+                self.assertIn("Tank (1)", tank.name)
+                self.assertIn("Healer (1)", tank.value)
+                self.assertLess(tank.value.index("TankOne"), tank.value.index("HealerOne"))
+                self.assertIn("MeleeOne", melee.value)
+                self.assertIn(f"Ranged {size - 1}", ranged.value)
+                self.assertTrue(all(field.inline for field in (tank, melee, ranged)))
+                self.assertIn("AwayOne", embed.fields[-1].value)
+                self.assertFalse(embed.fields[-1].inline)
+
     @patch("services.comp.roster_comp_service.load_signups")
     def test_large_comps_fill_parties_and_bench_overflow(self, load):
         users = {
@@ -108,12 +130,17 @@ class RaidTypeTests(unittest.TestCase):
 
 
 class RaidTypeViewTests(unittest.IsolatedAsyncioTestCase):
-    async def test_raid_selector_fits_with_all_builder_buttons(self):
-        view = RaidBuilderView({"raid_type": "hyjal_summit"}, existing_template_name="Sunday")
-        selector = next(item for item in view.children if isinstance(item, RaidTypeSelect))
+    async def test_raid_selector_opens_first_and_overview_actions_share_a_row(self):
+        draft = RaidDraft(123, 456, {"raid_type": "hyjal_summit"})
+        content, first_step = build_raid_step(draft, RaidStep.RAID)
+        self.assertIn("Step 1 of 6", content)
+        selector = first_step.select
         self.assertEqual([option.value for option in selector.options], list(RAID_TYPES))
         self.assertEqual([option.value for option in selector.options if option.default], ["hyjal_summit"])
-        self.assertEqual(len(view.to_components()), 5)
+        view = RaidBuilderView(draft, existing_template_name="Sunday")
+        action_labels = [item.label for item in view.children if item.row == 2]
+        self.assertEqual(action_labels, ["Save Template", "Post Raid", "Back", "Cancel"])
+        self.assertEqual(len(view.to_components()), 4)
 
     @patch("views.signup.comp.comp_control_view.get_comp_control_players")
     async def test_comp_control_reaches_players_on_second_page(self, load):

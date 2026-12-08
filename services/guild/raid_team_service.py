@@ -7,6 +7,7 @@ DEFAULT_RAID_TEAM_ID = "default"
 OPEN_RAID_TEAM_ID = "open"
 OPEN_RAID_TEAM_NAME = "Open signup"
 MAX_TEAM_NAME_LENGTH = 70
+MAX_TEAM_DESCRIPTION_LENGTH = 300
 
 
 def _teams_from_settings(settings: dict) -> dict:
@@ -19,6 +20,7 @@ def _teams_from_settings(settings: dict) -> dict:
             "name": default_team.get("name", "Default Raid Team"),
             "member_ids": default_members,
             "leader_id": default_team.get("leader_id"),
+            "description": default_team.get("description", ""),
         },
         **{team_id: team for team_id, team in saved_teams.items() if team_id != DEFAULT_RAID_TEAM_ID},
     }
@@ -51,6 +53,20 @@ def set_raid_team_leader(guild_id: int, team_id: str, user_id: int | None) -> No
     else:
         team["leader_id"] = str(user_id)
     saved_teams[team_id] = team
+    update_guild_settings(guild_id, {"raid_teams": saved_teams})
+
+
+def set_raid_team_description(guild_id: int, team_id: str, description: str) -> None:
+    description = description.strip()
+    if len(description) > MAX_TEAM_DESCRIPTION_LENGTH:
+        raise ValueError(f"Enter a description of at most {MAX_TEAM_DESCRIPTION_LENGTH} characters.")
+
+    settings = get_guild_settings(guild_id)
+    if team_id not in _teams_from_settings(settings):
+        raise ValueError("This raid team could not be found.")
+
+    saved_teams = dict(settings.get("raid_teams") or {})
+    saved_teams[team_id] = {**saved_teams.get(team_id, {}), "description": description}
     update_guild_settings(guild_id, {"raid_teams": saved_teams})
 
 

@@ -23,20 +23,22 @@ def build_signup_embed(title: str, description: str, signup: dict) -> discord.Em
     raid_label = raid_type_label(signup.get("raid_type"))
     team_name = signup.get("raid_team_name")
     details = []
-    if raid_label:
+    if raid_label and not title.startswith(raid_label):
         details.append(f"**{raid_label}**")
     if team_name:
         details.append(f"Raid team: **{discord.utils.escape_markdown(team_name)}**")
     if details:
         description = "\n".join(details) + (f"\n\n{description}" if description else "")
 
-    if theme == "compact":
+    if raid_label:
+        embed = build_classic_signup_embed(title, description, signup)
+    elif theme == "compact":
         embed = build_compact_signup_embed(title, description, signup)
     elif theme == "split_by_class":
         embed = build_split_by_class_signup_embed(title, description, signup)
     else:
         embed = build_classic_signup_embed(title, description, signup)
 
-    if details:
+    if raid_label or details or theme == "classic":
         fit_raid_embed_fields(embed)
     return embed

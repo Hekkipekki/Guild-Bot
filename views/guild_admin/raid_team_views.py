@@ -2,10 +2,12 @@ import discord
 
 from logic.embed.raid_embed_limits import fit_raid_embed_fields
 from services.guild.raid_team_service import (
+    MAX_TEAM_DESCRIPTION_LENGTH,
     MAX_TEAM_NAME_LENGTH,
     get_raid_teams,
     raid_team_leader_mention,
     save_raid_team_name,
+    set_raid_team_description,
     set_raid_team_leader,
     update_raid_team_members,
 )
@@ -35,6 +37,11 @@ async def open_raid_team(interaction: discord.Interaction, team_id: str):
     embed.add_field(
         name="Default Raid Leader",
         value=raid_team_leader_mention(team) or "Uses the server default.",
+        inline=False,
+    )
+    embed.add_field(
+        name="Default Raid Description",
+        value=team.get("description") or "Uses the server default.",
         inline=False,
     )
     members = team["member_ids"]
@@ -122,13 +129,44 @@ class RaidTeamDetailView(discord.ui.View):
             view=RaidTeamLeaderView(self.team_id),
         )
 
-    @discord.ui.button(label="Back to Teams", row=0)
+    @discord.ui.button(label="Back to Teams", row=1)
     async def back(self, interaction: discord.Interaction, _button: discord.ui.Button):
         await open_raid_teams(interaction)
 
     @discord.ui.button(label="Scheduling", row=1)
     async def scheduling(self, interaction: discord.Interaction, _button: discord.ui.Button):
         await show_scheduling_settings(interaction, self.team_id, from_team_roster=True)
+
+    @discord.ui.button(label="Default Description", row=1)
+    async def default_description(self, interaction: discord.Interaction, _button: discord.ui.Button):
+        team = get_raid_teams(interaction.guild_id).get(self.team_id)
+        if team is None:
+            await send_panel_error(interaction, "This raid team could not be found.")
+            return
+        await show_setup_modal(interaction, RaidTeamDescriptionModal(self.team_id, team.get("description", "")))
+
+
+class RaidTeamDescriptionModal(discord.ui.Modal, title="Default Raid Description"):
+    def __init__(self, team_id: str, description: str):
+        super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
+        self.team_id = team_id
+        self.description = discord.ui.TextInput(
+            label="Description",
+            style=discord.TextStyle.paragraph,
+            default=description or None,
+            placeholder="Leave blank to use the server default",
+            max_length=MAX_TEAM_DESCRIPTION_LENGTH,
+            required=False,
+        )
+        self.add_item(self.description)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        try:
+            set_raid_team_description(interaction.guild_id, self.team_id, self.description.value)
+        except ValueError as error:
+            await send_panel_error(interaction, str(error))
+            return
+        await open_raid_team(interaction, self.team_id)
 
 
 class RaidTeamLeaderView(discord.ui.View):
@@ -169,7 +207,7 @@ class RaidTeamMembersView(discord.ui.View):
         self.member_ids: list[int] = []
 
     @discord.ui.select(
-        cls=discord.ui.UserSelect, placeholder="Select Discord members.", max_values=25, row=0,
+        cls=discord.ui.UserSelect, placeholder="Select Discord members…", max_values=25, row=0,
     )
     async def select_members(self, interaction: discord.Interaction, users: discord.ui.UserSelect):
         self.member_ids = [member.id for member in users.values if self.remove or not member.bot]

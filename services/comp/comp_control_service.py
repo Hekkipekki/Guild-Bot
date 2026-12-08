@@ -8,7 +8,10 @@ import discord
 from constants.raid_types import PARTY_SIZE, raid_group_keys
 from data.attendance_store import load_attendance, save_attendance
 from data.signup_store import find_message_signup, load_signups, save_signups
+from logic.embed.comp_embed import build_comp_embed
+from logic.player_specializations import spec_roles
 from services.comp.comp_message_service import post_comp_message
+from services.signup.signup_refresh_service import refresh_signup_message_by_id
 
 
 ACTION_LABELS = {
@@ -67,6 +70,27 @@ def _as_pair_list(value: Any) -> list[tuple[str, dict]]:
 
 def _replace_pair_list(comp_data: dict, key: str, pairs: list[tuple[str, dict]]) -> None:
     comp_data[key] = [[str(user_id), entry] for user_id, entry in pairs]
+
+
+def _find_player_entry(users: dict, comp_data: dict, user_key: str) -> dict | None:
+    entry = users.get(user_key)
+    if entry:
+        return entry
+    for key in PLAYER_LIST_KEYS + raid_group_keys(comp_data.get("raid_type")):
+        for uid, item in _as_pair_list(comp_data.get(key, [])):
+            if uid == user_key:
+                return item
+    return None
+
+
+def _update_player_spec_in_lists(lists: dict, keys: list[str], user_key: str, changes: dict) -> None:
+    for key in keys:
+        pairs = _as_pair_list(lists.get(key))
+        for uid, player in pairs:
+            if uid == user_key:
+                player.update(changes)
+                _replace_pair_list(lists, key, pairs)
+                break
 
 
 def _remove_user_from_comp_lists(comp_data: dict, user_id: str) -> None:
@@ -197,17 +221,7 @@ async def apply_comp_player_action(
 
     user_key = str(user_id)
     users = signup.setdefault("users", {})
-    entry = users.get(user_key)
-
-    if not entry:
-        entry = None
-        for key in PLAYER_LIST_KEYS + raid_group_keys(comp_data.get("raid_type")):
-            for uid, item in _as_pair_list(comp_data.get(key, [])):
-                if str(uid) == user_key:
-                    entry = dict(item)
-                    break
-            if entry:
-                break
+    entry = _find_player_entry(users, comp_data, user_key)
 
     if not entry:
         return False, "Player not found in signup or comp."
@@ -233,6 +247,56 @@ async def apply_comp_player_action(
         return False, message
 
     return True, f"Comp updated: {_entry_name(user_key, entry)} → {ACTION_LABELS[action]}"
+
+
+async def apply_comp_player_spec(
+    *, channel, guild_id: int, raid_id: str, user_id: str, spec: str, role: str,
+) -> tuple[bool, str]:
+    data = load_signups(guild_id)
+    signup = find_message_signup(data, raid_id)
+    if signup is None:
+        return False, "Raid signup not found."
+
+    comp_data = signup.get("last_comp_data")
+    comp_message_id = signup.get("comp_message_id")
+    if not comp_data or not comp_message_id:
+        return False, "No posted comp found for this raid."
+
+    users = signup.get("users", {})
+    entry = _find_player_entry(users, comp_data, user_id)
+    if not entry or role not in spec_roles(entry.get("class"), spec):
+        return False, "That spec and role are unavailable for this player."
+
+    changes = {"spec": spec, "role": role}
+    if user_id in users:
+        users[user_id].update(changes)
+    _update_player_spec_in_lists(
+        comp_data, PLAYER_LIST_KEYS + raid_group_keys(comp_data.get("raid_type")), user_id, changes,
+    )
+    status_buckets = comp_data.get("status_buckets")
+    if isinstance(status_buckets, dict):
+        _update_player_spec_in_lists(status_buckets, list(status_buckets), user_id, changes)
+    save_signups(data, guild_id)
+
+    attendance = load_attendance(guild_id)
+    attendance_player = attendance.get(str(raid_id), {}).get("players", {}).get(user_id)
+    if isinstance(attendance_player, dict):
+        attendance_player.update(changes)
+        save_attendance(attendance, guild_id)
+
+    signup_refreshed = await refresh_signup_message_by_id(channel, int(raid_id))
+    try:
+        message = await channel.fetch_message(int(comp_message_id))
+        latest = find_message_signup(load_signups(guild_id), raid_id) or {}
+        if str(latest.get("comp_message_id")) != str(comp_message_id):
+            return True, "Spec and role saved for this raid. The posted comp has changed."
+        await message.edit(embed=build_comp_embed(latest["last_comp_data"]))
+    except discord.HTTPException:
+        return True, "Spec and role saved for this raid. The posted comp could not be refreshed."
+
+    if not signup_refreshed:
+        return True, "Spec and role saved for this raid. The signup message could not be refreshed."
+    return True, "Spec and role updated for this raid."
 
 
 async def cancel_posted_comp(

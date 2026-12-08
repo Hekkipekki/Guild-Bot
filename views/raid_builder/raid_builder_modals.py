@@ -1,432 +1,109 @@
-import asyncio
+from collections.abc import Awaitable, Callable
+
 import discord
 
-from services.raid.raid_template_service import (
-    save_template,
-    build_raid_data_from_template,
-)
-
-from utils.discord_utils import delete_interaction_after
-from utils.panel_helpers import safe_panel_edit
-
-from utils.ui_timing import (
-    RAID_CONTROL_AUTO_DELETE_SECONDS,
-    ERROR_MESSAGE_AUTO_DELETE_SECONDS,
-)
-
-from views.raid_builder.raid_builder_helpers import (
-    build_preview_embed,
-)
-
-
-class RaidTitleModal(discord.ui.Modal, title="Edit Raid Title"):
-    new_title = discord.ui.TextInput(
-        label="Raid Title",
-        placeholder="Enter raid title",
-        max_length=100,
-    )
-
-    def __init__(self, raid_data: dict):
-        super().__init__()
-        self.raid_data = dict(raid_data)
-
-    async def on_submit(self, interaction: discord.Interaction):
-        from views.raid_builder.raid_builder_view import RaidBuilderView
-
-        guild = interaction.guild
-
-        if guild is None:
-            await interaction.response.send_message(
-                "⚠ This command can only be used in a server.",
-                ephemeral=True,
-            )
-            return
-
-        self.raid_data["title"] = str(self.new_title).strip()
-
-        await safe_panel_edit(
-            interaction,
-            embed=build_preview_embed(guild, self.raid_data),
-            view=RaidBuilderView(self.raid_data),
-        )
-
-        asyncio.create_task(
-            delete_interaction_after(
-                interaction,
-                RAID_CONTROL_AUTO_DELETE_SECONDS,
-            )
-        )
-
-
-class RaidDescriptionModal(discord.ui.Modal, title="Edit Raid Description"):
-    new_description = discord.ui.TextInput(
-        label="Raid Description",
-        placeholder="Enter raid description",
-        style=discord.TextStyle.paragraph,
-        max_length=300,
-        required=False,
-    )
-
-    def __init__(self, raid_data: dict):
-        super().__init__()
-        self.raid_data = dict(raid_data)
-
-    async def on_submit(self, interaction: discord.Interaction):
-        from views.raid_builder.raid_builder_view import RaidBuilderView
-
-        guild = interaction.guild
-
-        if guild is None:
-            await interaction.response.send_message(
-                "⚠ This command can only be used in a server.",
-                ephemeral=True,
-            )
-            return
-
-        self.raid_data["description"] = str(self.new_description).strip()
-
-        await safe_panel_edit(
-            interaction,
-            embed=build_preview_embed(guild, self.raid_data),
-            view=RaidBuilderView(self.raid_data),
-        )
-
-        asyncio.create_task(
-            delete_interaction_after(
-                interaction,
-                RAID_CONTROL_AUTO_DELETE_SECONDS,
-            )
-        )
-
-
-class RaidLeaderModal(discord.ui.Modal, title="Edit Raid Leader"):
-    new_leader = discord.ui.TextInput(
-        label="Raid Leader",
-        placeholder="Enter raid leader",
-        max_length=100,
-    )
-
-    def __init__(self, raid_data: dict):
-        super().__init__()
-        self.raid_data = dict(raid_data)
-
-    async def on_submit(self, interaction: discord.Interaction):
-        from views.raid_builder.raid_builder_view import RaidBuilderView
-
-        guild = interaction.guild
-
-        if guild is None:
-            await interaction.response.send_message(
-                "⚠ This command can only be used in a server.",
-                ephemeral=True,
-            )
-            return
-
-        self.raid_data["leader"] = str(self.new_leader).strip()
-
-        await safe_panel_edit(
-            interaction,
-            embed=build_preview_embed(guild, self.raid_data),
-            view=RaidBuilderView(self.raid_data),
-        )
-
-        asyncio.create_task(
-            delete_interaction_after(
-                interaction,
-                RAID_CONTROL_AUTO_DELETE_SECONDS,
-            )
-        )
-
-
-class RaidDateModal(discord.ui.Modal, title="Edit Raid Date"):
-    new_date = discord.ui.TextInput(
-        label="Raid Date",
-        placeholder="YYYY-MM-DD",
-        max_length=10,
-    )
-
-    def __init__(self, raid_data: dict):
-        super().__init__()
-        self.raid_data = dict(raid_data)
-
-    async def on_submit(self, interaction: discord.Interaction):
-        from views.raid_builder.raid_builder_view import RaidBuilderView
-
-        guild = interaction.guild
-
-        if guild is None:
-            await interaction.response.send_message(
-                "⚠ This command can only be used in a server.",
-                ephemeral=True,
-            )
-            return
-
-        self.raid_data["date"] = str(self.new_date).strip()
-
-        await safe_panel_edit(
-            interaction,
-            embed=build_preview_embed(guild, self.raid_data),
-            view=RaidBuilderView(self.raid_data),
-        )
-
-        asyncio.create_task(
-            delete_interaction_after(
-                interaction,
-                RAID_CONTROL_AUTO_DELETE_SECONDS,
-            )
-        )
-
-
-class RaidTimeModal(discord.ui.Modal, title="Edit Raid Time"):
-    new_time = discord.ui.TextInput(
-        label="Raid Time",
-        placeholder="HH:MM",
-        max_length=5,
-    )
-
-    def __init__(self, raid_data: dict):
-        super().__init__()
-        self.raid_data = dict(raid_data)
-
-    async def on_submit(self, interaction: discord.Interaction):
-        from views.raid_builder.raid_builder_view import RaidBuilderView
-
-        guild = interaction.guild
-
-        if guild is None:
-            await interaction.response.send_message(
-                "⚠ This command can only be used in a server.",
-                ephemeral=True,
-            )
-            return
-
-        self.raid_data["time"] = str(self.new_time).strip()
-
-        await safe_panel_edit(
-            interaction,
-            embed=build_preview_embed(guild, self.raid_data),
-            view=RaidBuilderView(self.raid_data),
-        )
-
-        asyncio.create_task(
-            delete_interaction_after(
-                interaction,
-                RAID_CONTROL_AUTO_DELETE_SECONDS,
-            )
-        )
-
-
-class RecurringRaidModal(discord.ui.Modal, title="Recurring Raid Settings"):
-    interval_days = discord.ui.TextInput(
-        label="Repeat every X days",
-        placeholder="Example: 7 (leave blank to disable)",
-        max_length=3,
-        required=False,
-    )
-
-    def __init__(self, raid_data: dict):
-        super().__init__()
-        self.raid_data = dict(raid_data)
-
-    async def on_submit(self, interaction: discord.Interaction):
-        from views.raid_builder.raid_builder_view import RaidBuilderView
-
-        guild = interaction.guild
-
-        if guild is None:
-            await interaction.response.send_message(
-                "⚠ This command can only be used in a server.",
-                ephemeral=True,
-            )
-            return
-
-        raw = str(self.interval_days).strip()
-
-        if not raw:
-            self.raid_data["is_recurring"] = False
-            self.raid_data["recurring_interval_days"] = None
-
-        else:
-            try:
-                interval = int(raw)
-
-            except ValueError:
-                await interaction.response.send_message(
-                    "⚠ Interval must be a whole number.",
-                    ephemeral=True,
-                )
-
-                asyncio.create_task(
-                    delete_interaction_after(
-                        interaction,
-                        ERROR_MESSAGE_AUTO_DELETE_SECONDS,
-                    )
-                )
-
-                return
-
-            if interval <= 0:
-                await interaction.response.send_message(
-                    "⚠ Interval must be greater than 0.",
-                    ephemeral=True,
-                )
-
-                asyncio.create_task(
-                    delete_interaction_after(
-                        interaction,
-                        ERROR_MESSAGE_AUTO_DELETE_SECONDS,
-                    )
-                )
-
-                return
-
-            self.raid_data["is_recurring"] = True
-            self.raid_data["recurring_interval_days"] = interval
-
-        await safe_panel_edit(
-            interaction,
-            embed=build_preview_embed(guild, self.raid_data),
-            view=RaidBuilderView(self.raid_data),
-        )
-
-        asyncio.create_task(
-            delete_interaction_after(
-                interaction,
-                RAID_CONTROL_AUTO_DELETE_SECONDS,
-            )
-        )
-
-class SaveTemplateModal(discord.ui.Modal, title="Save Raid Template"):
-    template_name = discord.ui.TextInput(
-        label="Template Name",
-        placeholder="Example: Wednesday HC",
-        max_length=50,
-    )
-
-    def __init__(self, guild_id: int, raid_data: dict):
-        super().__init__()
-
-        self.guild_id = guild_id
-        self.raid_data = dict(raid_data)
-
-    async def on_submit(self, interaction: discord.Interaction):
-        from views.raid_builder.raid_builder_view import RaidBuilderView
-
-        guild = interaction.guild
-
-        if guild is None:
-            await interaction.response.send_message(
-                "⚠ This command can only be used in a server.",
-                ephemeral=True,
-            )
-            return
-
-        name = str(self.template_name).strip()
-
-        ok = save_template(
-            self.guild_id,
-            name,
-            self.raid_data,
-        )
-
-        if ok:
-            await safe_panel_edit(
-                interaction,
-                content="✅ Template saved.",
-                embed=build_preview_embed(guild, self.raid_data),
-                view=RaidBuilderView(self.raid_data),
-            )
-
-            asyncio.create_task(
-                delete_interaction_after(
-                    interaction,
-                    RAID_CONTROL_AUTO_DELETE_SECONDS,
-                )
-            )
-
-            return
-
-        await safe_panel_edit(
-            interaction,
-            content=f"⚠ A template named **{name}** already exists.",
-            embed=build_preview_embed(guild, self.raid_data),
-            view=RaidBuilderView(
-                self.raid_data,
-                existing_template_name=name,
-            ),
-        )
-
-        asyncio.create_task(
-            delete_interaction_after(
-                interaction,
-                RAID_CONTROL_AUTO_DELETE_SECONDS,
-            )
-        )
-
-
-class TemplateDateModal(discord.ui.Modal, title="Set Raid Date from Template"):
-    raid_date = discord.ui.TextInput(
-        label="Raid Date",
-        placeholder="YYYY-MM-DD",
-        max_length=10,
-    )
-
+from constants.raid_types import raid_type_label
+from services.guild.raid_team_service import MAX_TEAM_DESCRIPTION_LENGTH
+from services.raid.raid_template_service import save_template
+from utils.panel_helpers import send_panel_error
+from utils.ui_timing import RAID_BUILDER_PANEL_AUTO_DELETE_SECONDS
+from views.raid_builder.raid_builder_helpers import MAX_TITLE_LENGTH, RaidDraft, raid_title, raid_title_suffix
+from views.raid_builder.raid_builder_steps import RaidStep, save_step_value
+
+
+class RaidTextModal(discord.ui.Modal):
     def __init__(
-        self,
-        guild_id: int,
-        channel_id: int,
-        template_name: str,
+        self, title: str, text: discord.ui.TextInput,
+        on_value: Callable[[discord.Interaction, str], Awaitable[None]],
     ):
-        super().__init__()
-
-        self.guild_id = guild_id
-        self.channel_id = channel_id
-        self.template_name = template_name
+        super().__init__(title=title, timeout=RAID_BUILDER_PANEL_AUTO_DELETE_SECONDS)
+        self.text = text
+        self.on_value = on_value
+        self.add_item(text)
 
     async def on_submit(self, interaction: discord.Interaction):
-        from views.raid_builder.raid_builder_view import RaidBuilderView
+        await self.on_value(interaction, self.text.value.strip())
 
-        guild = interaction.guild
 
-        if guild is None:
-            await interaction.response.send_message(
-                "⚠ This command can only be used in a server.",
-                ephemeral=True,
-            )
+async def show_manual_step(
+    interaction: discord.Interaction, draft: RaidDraft, step: RaidStep, *, editing: bool,
+):
+    if step == RaidStep.DATE:
+        title = "Enter Raid Date"
+        text = discord.ui.TextInput(
+            label="Raid Date", placeholder="YYYY-MM-DD", max_length=10,
+            default=draft.data.get("date") or None,
+        )
+    elif step == RaidStep.TIME:
+        title = "Enter Raid Time"
+        text = discord.ui.TextInput(
+            label="Start time in Stockholm", placeholder="HH:MM", max_length=5,
+            default=draft.data.get("time") or None,
+        )
+    else:
+        title = "Custom Repeat Interval"
+        interval = draft.data.get("recurring_interval_days")
+        text = discord.ui.TextInput(
+            label="Repeat every X days", placeholder="1 to 999 days", max_length=3,
+            default=str(interval) if interval else None,
+        )
+
+    async def save(interaction: discord.Interaction, value: str):
+        await save_step_value(interaction, draft, step, value, editing=editing)
+
+    await interaction.response.send_modal(RaidTextModal(title, text, save))
+
+
+async def show_raid_text_edit(interaction: discord.Interaction, draft: RaidDraft, field: str):
+    value = draft.data.get(field) or ""
+    if field == "title":
+        raid_type = draft.data.get("raid_type")
+        base = raid_type_label(raid_type)
+        title = "Edit Raid Title"
+        text = discord.ui.TextInput(
+            label="Text after the raid name and size", required=False,
+            default=raid_title_suffix(raid_type, value) or None,
+            placeholder="Optional, for example Alt Run",
+            max_length=MAX_TITLE_LENGTH - len(base) - len(" — "),
+        )
+    elif field == "description":
+        title = "Edit Raid Description"
+        text = discord.ui.TextInput(
+            label="Description", style=discord.TextStyle.paragraph, required=False,
+            default=value[:MAX_TEAM_DESCRIPTION_LENGTH] or None, max_length=MAX_TEAM_DESCRIPTION_LENGTH,
+        )
+    else:
+        title = "Edit Raid Leader"
+        text = discord.ui.TextInput(label="Raid Leader", default=value or None, max_length=100)
+
+    async def save(interaction: discord.Interaction, value: str):
+        from views.raid_builder.raid_builder_view import show_raid_overview
+
+        if field == "leader" and not value:
+            await send_panel_error(interaction, "Enter a raid leader.")
             return
+        draft.data[field] = value
+        if field == "title":
+            draft.data["title"] = raid_title(draft.data)
+        await show_raid_overview(interaction, draft)
 
-        raid_data = build_raid_data_from_template(
-            self.guild_id,
-            self.channel_id,
-            self.template_name,
-            str(self.raid_date).strip(),
-        )
+    await interaction.response.send_modal(RaidTextModal(title, text, save))
 
-        if not raid_data:
-            await interaction.response.send_message(
-                "⚠ Could not load that template.",
-                ephemeral=True,
-            )
 
-            asyncio.create_task(
-                delete_interaction_after(
-                    interaction,
-                    ERROR_MESSAGE_AUTO_DELETE_SECONDS,
-                )
-            )
+async def show_save_template(interaction: discord.Interaction, draft: RaidDraft):
+    async def save(interaction: discord.Interaction, name: str):
+        from views.raid_builder.raid_builder_view import show_raid_overview
 
+        if not name:
+            await send_panel_error(interaction, "Enter a template name.")
             return
-
-        await safe_panel_edit(
-            interaction,
-            content=None,
-            embed=build_preview_embed(guild, raid_data),
-            view=RaidBuilderView(raid_data),
-        )
-
-        asyncio.create_task(
-            delete_interaction_after(
-                interaction,
-                RAID_CONTROL_AUTO_DELETE_SECONDS,
+        if save_template(draft.guild_id, name, draft.data):
+            await show_raid_overview(interaction, draft, content="Template saved.")
+        else:
+            await show_raid_overview(
+                interaction, draft, content=f"A template named **{discord.utils.escape_markdown(name)}** already exists.",
+                existing_template_name=name,
             )
-        )
+
+    text = discord.ui.TextInput(label="Template Name", placeholder="Example: Sunday Hyjal", max_length=50)
+    await interaction.response.send_modal(RaidTextModal("Save Raid Template", text, save))

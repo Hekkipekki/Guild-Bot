@@ -219,6 +219,25 @@ class OpenRaidSettingsButton(discord.ui.Button):
         )
 
 
+class OpenCompSpecButton(discord.ui.Button):
+    def __init__(self):
+        super().__init__(label="Change Spec / Role", row=2)
+
+    async def callback(self, interaction: discord.Interaction):
+        if not can_manage_raid_tools(interaction):
+            await _send_comp_control_error(interaction, "You do not have access to comp control.")
+            return
+
+        view = self.view
+        if not view.selected_user_id:
+            await _send_comp_control_error(interaction, "Select a player first.")
+            return
+
+        from views.signup.comp.comp_spec_view import open_comp_spec
+
+        await open_comp_spec(interaction, view)
+
+
 class CloseCompControlButton(discord.ui.Button):
     def __init__(self):
         super().__init__(
@@ -333,6 +352,7 @@ class CompControlView(discord.ui.View):
         )
 
         self.add_item(ApplyCompActionButton())
+        self.add_item(OpenCompSpecButton())
         self.add_item(OpenRaidSettingsButton())
         self.add_item(CloseCompControlButton())
         self.add_item(CancelCompButton())
@@ -351,10 +371,12 @@ class CompControlView(discord.ui.View):
     async def refresh_panel(
         self,
         interaction: discord.Interaction,
+        *,
+        content: str = "Comp control panel",
     ):
         await safe_panel_edit(
             interaction,
-            content="Comp control panel",
+            content=content,
             view=CompControlView(
                 self.raid_id,
                 selected_user_id=self.selected_user_id,

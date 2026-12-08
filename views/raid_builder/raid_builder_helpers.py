@@ -1,3 +1,4 @@
+from dataclasses import dataclass, field
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -21,26 +22,63 @@ from services.signup.signup_preset_service import build_signup_payload
 
 
 SWEDEN_TZ = ZoneInfo("Europe/Stockholm")
+MAX_TITLE_LENGTH = 100
 
 
 def default_raid_leader(guild_id: int, team: dict | None) -> str:
     return raid_team_leader_mention(team) or get_default_leader(guild_id) or "Raid Leader"
 
 
-def default_raid_data(guild_id: int, channel_id: int) -> dict:
-    now = datetime.now(SWEDEN_TZ)
-    team = get_signup_raid_team(guild_id, DEFAULT_RAID_TEAM_ID)
+def raid_title_suffix(raid_type: str | None, title: str) -> str:
+    base = raid_type_label(raid_type)
+    title = title.strip()
+    if title in ("", "New Raid Signup", base, RAID_TYPES.get(raid_type, (None,))[0]):
+        return ""
+    return title.removeprefix(f"{base} — ")
 
-    return {
-        "title": "New Raid Signup",
-        "description": get_default_description(guild_id) or "Raid signup",
-        "leader": default_raid_leader(guild_id, team),
-        "date": now.strftime("%Y-%m-%d"),
-        "time": "19:30",
-        "channel_id": channel_id,
-        "is_recurring": False,
-        "recurring_interval_days": None,
-    }
+
+def raid_title(raid_data: dict) -> str:
+    raid_type = raid_data.get("raid_type")
+    base = raid_type_label(raid_type)
+    if base is None:
+        return "New Raid Signup"
+    suffix = raid_title_suffix(raid_type, raid_data.get("title") or "")
+    return (f"{base} — {suffix}" if suffix else base)[:MAX_TITLE_LENGTH].rstrip()
+
+
+@dataclass
+class RaidDraft:
+    guild_id: int
+    origin_channel_id: int
+    data: dict = field(default_factory=dict)
+    template_name: str | None = None
+    applied_team_id: str | None = field(default=None, init=False)
+    posting: bool = field(default=False, init=False)
+    posted: bool = field(default=False, init=False)
+
+    def select_raid(self, raid_type: str) -> None:
+        previous = self.data.get("raid_type")
+        if previous in RAID_TYPES and previous != raid_type:
+            self.data.pop("title", None)
+        self.data["raid_type"] = raid_type
+        self.data["title"] = raid_title(self.data)
+
+    def select_team(self, team_id: str) -> bool:
+        team = get_signup_raid_team(self.guild_id, team_id)
+        if team is None:
+            return False
+        if self.applied_team_id != team_id:
+            same_template_team = self.template_name and (
+                self.data.get("raid_team_id") or DEFAULT_RAID_TEAM_ID
+            ) == team_id and self.applied_team_id is None
+            if not (same_template_team and self.data.get("description")):
+                self.data["description"] = (
+                    team.get("description") or get_default_description(self.guild_id) or "Raid signup"
+                )
+            self.data["leader"] = default_raid_leader(self.guild_id, team)
+            self.applied_team_id = team_id
+        self.data["raid_team_id"] = team_id
+        return True
 
 
 def recurring_text(raid_data: dict) -> str:
@@ -51,13 +89,13 @@ def recurring_text(raid_data: dict) -> str:
         return "No"
 
     if interval:
-        return f"Yes — every {interval} day(s)"
+        return "Every day" if interval == 1 else f"Every {interval} days"
 
     return "Yes"
 
 
 def build_preview_embed(guild: discord.Guild, raid_data: dict) -> discord.Embed:
-    title = raid_data.get("title", "New Raid Signup")
+    title = raid_title(raid_data)
     description = raid_data.get("description", "") or "-"
     leader = raid_data.get("leader", "") or "-"
     date_str = raid_data.get("date", "-")
@@ -70,15 +108,10 @@ def build_preview_embed(guild: discord.Guild, raid_data: dict) -> discord.Embed:
 
     embed = discord.Embed(
         title=f"Raid Builder — {guild.name}",
-        description="Configure a new raid signup.",
+        description="Review the signup before posting.",
         color=discord.Color.purple(),
     )
     embed.add_field(name="Title", value=title, inline=False)
-    embed.add_field(
-        name="Raid",
-        value=raid_type_label(raid_data.get("raid_type")) or "Select a raid below",
-        inline=False,
-    )
     embed.add_field(name="Description", value=description, inline=False)
     embed.add_field(
         name="Raid Team",
@@ -126,7 +159,7 @@ def build_signup_from_raid_data(
     try:
         signup = build_signup_payload(
             guild_id=guild_id,
-            title=raid_data.get("title", "New Raid Signup"),
+            title=raid_title(raid_data),
             description=raid_data.get("description", ""),
             leader=raid_data.get("leader", ""),
             start_ts=start_ts,

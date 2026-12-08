@@ -1,7 +1,7 @@
 import discord
 
 
-def _field_chunks(value: str):
+def field_chunks(value: str):
     chunk = ""
     for line in value.splitlines():
         if len(line) > 1024:
@@ -20,7 +20,7 @@ def fit_raid_embed_fields(embed: discord.Embed) -> None:
     remaining = 6000 - len(embed)
 
     for field in fields:
-        for index, value in enumerate(_field_chunks(field.value)):
+        for index, value in enumerate(field_chunks(field.value)):
             name = "\u200b" if index else field.name
             available = remaining - len(name)
             if len(embed.fields) == 25 or available <= 0:

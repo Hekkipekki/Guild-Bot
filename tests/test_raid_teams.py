@@ -15,14 +15,15 @@ from services.guild.raid_team_service import (
     OPEN_RAID_TEAM_ID,
     get_raid_teams,
     save_raid_team_name,
+    set_raid_team_description,
     set_raid_team_leader,
     update_raid_team_members,
 )
 from services.raid.raid_lifecycle_service import build_next_recurring_signup
 from services.raid.raid_template_service import build_raid_data_from_template, save_template
 from views.guild_admin.raid_team_views import RaidTeamDetailView, RaidTeamMembersView, RaidTeamsView
-from views.raid_builder.raid_builder_helpers import build_signup_from_raid_data, default_raid_data
-from views.raid_builder.raid_team_select_view import ChooseRaidTeamButton, SignupRaidTeamView
+from views.raid_builder.raid_builder_helpers import RaidDraft, build_signup_from_raid_data
+from views.raid_builder.raid_team_select_view import SignupRaidTeamView
 
 
 class RaidTeamIntegrationTests(unittest.TestCase):
@@ -105,7 +106,9 @@ class RaidTeamIntegrationTests(unittest.TestCase):
 
         self.assertEqual(get_raid_teams(self.guild_id)[hyjal]["leader_id"], "21")
         self.assertEqual(get_raid_teams(self.guild_id)[hyjal]["member_ids"], ["22"])
-        self.assertEqual(default_raid_data(self.guild_id, 456)["leader"], "<@11>")
+        draft = RaidDraft(self.guild_id, 456)
+        draft.select_team(DEFAULT_RAID_TEAM_ID)
+        self.assertEqual(draft.data["leader"], "<@11>")
 
         ok, signup, error = build_signup_from_raid_data(self.guild_id, {
             "raid_type": "hyjal_summit", "raid_team_id": hyjal, "leader": "Guest raid leader",
@@ -116,8 +119,23 @@ class RaidTeamIntegrationTests(unittest.TestCase):
         self.assertEqual(get_raid_teams(self.guild_id)[hyjal]["leader_id"], "21")
 
         set_raid_team_leader(self.guild_id, DEFAULT_RAID_TEAM_ID, None)
-        self.assertEqual(default_raid_data(self.guild_id, 456)["leader"], "Raid Leader")
+        draft = RaidDraft(self.guild_id, 456)
+        draft.select_team(DEFAULT_RAID_TEAM_ID)
+        self.assertEqual(draft.data["leader"], "Raid Leader")
         self.assertEqual(get_raid_teams(self.guild_id)[DEFAULT_RAID_TEAM_ID]["member_ids"], ["11", "12"])
+
+    def test_team_description_is_a_default_for_new_drafts(self):
+        team_id = save_raid_team_name(self.guild_id, "Hyjal Team")
+        set_raid_team_description(self.guild_id, team_id, " Bring fire resistance ")
+        set_raid_team_description(self.guild_id, DEFAULT_RAID_TEAM_ID, "Default team note")
+        draft = RaidDraft(self.guild_id, 456)
+        draft.select_team(team_id)
+        self.assertEqual(draft.data["description"], "Bring fire resistance")
+        draft.data["description"] = "This week's instructions"
+        draft.select_team(team_id)
+        self.assertEqual(draft.data["description"], "This week's instructions")
+        draft.select_team(DEFAULT_RAID_TEAM_ID)
+        self.assertEqual(draft.data["description"], "Default team note")
 
 
 class RaidTeamViewTests(unittest.IsolatedAsyncioTestCase):
@@ -133,20 +151,21 @@ class RaidTeamViewTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(RaidTeamMembersView("hyjal", remove=False).select_members.max_values, 25)
         detail = RaidTeamDetailView("hyjal", "Hyjal Team")
         self.assertIn("Default Raid Leader", [item.label for item in detail.children])
+        self.assertIn("Default Description", [item.label for item in detail.children])
 
+        draft = RaidDraft(123, 456, {"raid_type": "hyjal_summit"})
         with patch("views.raid_builder.raid_team_select_view.get_raid_teams", return_value=teams):
-            picker = SignupRaidTeamView(123, {"raid_type": "hyjal_summit"}, None)
+            picker = SignupRaidTeamView(draft, editing=True)
         interaction = SimpleNamespace(guild_id=123, guild=SimpleNamespace(id=123, name="Test Guild"))
         with (
-            patch("views.raid_builder.raid_team_select_view.safe_panel_edit", new_callable=AsyncMock) as edit,
-            patch("views.raid_builder.raid_team_select_view.get_signup_raid_team", return_value=teams["hyjal"]),
+            patch("views.raid_builder.raid_builder_view.safe_panel_edit", new_callable=AsyncMock) as edit,
             patch("views.raid_builder.raid_builder_helpers.get_signup_raid_team", return_value=teams["hyjal"]),
+            patch("views.raid_builder.raid_builder_helpers.get_default_description", return_value=""),
         ):
             await picker.select_signup_team(interaction, "hyjal")
         view = edit.call_args.kwargs["view"]
-        team_button = next(item for item in view.children if isinstance(item, ChooseRaidTeamButton))
-        self.assertEqual(team_button.raid_data["raid_team_id"], "hyjal")
-        self.assertEqual(team_button.raid_data["leader"], "<@21>")
+        self.assertEqual(view.draft.data["raid_team_id"], "hyjal")
+        self.assertEqual(view.draft.data["leader"], "<@21>")
         preview = edit.call_args.kwargs["embed"]
         self.assertEqual(next(field.value for field in preview.fields if field.name == "Leader"), "<@21>")
-        self.assertEqual(len(view.to_components()), 5)
+        self.assertEqual(len(view.to_components()), 3)

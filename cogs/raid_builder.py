@@ -10,7 +10,8 @@ from utils.ui_timing import (
     ERROR_MESSAGE_AUTO_DELETE_SECONDS,
     RAID_BUILDER_PANEL_AUTO_DELETE_SECONDS,
 )
-from views.raid_builder import RaidStartView
+from views.raid_builder.raid_builder_helpers import RaidDraft
+from views.raid_builder.raid_builder_steps import RaidStep, build_raid_step
 
 
 class RaidBuilderCommands(commands.Cog):
@@ -38,11 +39,8 @@ class RaidBuilderCommands(commands.Cog):
             )
             return
 
-        await interaction.response.send_message(
-            "Raid setup",
-            view=RaidStartView(guild.id, channel.id),
-            ephemeral=True,
-        )
+        content, view = build_raid_step(RaidDraft(guild.id, channel.id), RaidStep.RAID)
+        await interaction.response.send_message(content, view=view, ephemeral=True)
         asyncio.create_task(
             delete_interaction_after(interaction, RAID_BUILDER_PANEL_AUTO_DELETE_SECONDS)
         )
