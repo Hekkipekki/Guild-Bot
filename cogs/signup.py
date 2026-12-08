@@ -45,7 +45,9 @@ class SignupCommands(commands.Cog):
             )
 
     @commands.command()
+    @commands.guild_only()
     @commands.has_permissions(administrator=True)
+    @commands.bot_has_permissions(manage_messages=True, read_message_history=True)
     async def nuke(self, ctx: commands.Context):
         await self._delete_command_message(ctx)
 
@@ -55,6 +57,17 @@ class SignupCommands(commands.Cog):
             ctx,
             f"💣 Deleted {len(deleted_messages)} messages from this channel.",
         )
+
+    @nuke.error
+    async def nuke_error(self, ctx: commands.Context, error: commands.CommandError) -> None:
+        if isinstance(error, commands.NoPrivateMessage):
+            await ctx.send("Use `!nuke` in a server text channel.")
+        elif isinstance(error, commands.MissingPermissions):
+            await ctx.send("You need the Discord Administrator permission to use `!nuke`.")
+        elif isinstance(error, commands.BotMissingPermissions) or isinstance(
+            getattr(error, "original", None), discord.Forbidden,
+        ):
+            await ctx.send("I need Manage Messages and Read Message History in this channel to use `!nuke`.")
 
     @commands.command()
     @commands.has_permissions(administrator=True)
