@@ -6,6 +6,7 @@ from discord.ext import commands
 
 import config
 from data.signup_store import load_signups
+from logic.embed.signup_embed import build_signup_embed
 from services.bot.command_sync_service import build_command_sync_plan
 from services.comp.comp_message_service import build_posted_comp_message
 from services.guild.guild_settings_service import sync_guild_identity
@@ -68,7 +69,7 @@ def _control_layout(rows: list[dict]) -> list[list[tuple[str | None, str | None,
     ]
 
 
-async def _refresh_existing_raid_controls(signups: dict) -> None:
+async def _refresh_existing_raid_messages(signups: dict) -> None:
     updated = 0
     for raid_id, signup in signups.items():
         try:
@@ -94,26 +95,29 @@ async def _refresh_existing_raid_controls(signups: dict) -> None:
                         view = CompMessageView(str(raid_id))
                 else:
                     view = SignupView(str(raid_id))
+                    embed = build_signup_embed(
+                        signup.get("title", "Raid Signup"), signup.get("description", ""), signup,
+                    )
                 message = await channel.fetch_message(int(message_id))
                 layout_changed = (
                     _control_layout([row.to_dict() for row in message.components])
                     != _control_layout(view.to_components())
                 )
-                description_changed = embed is not None and (
-                    not message.embeds or message.embeds[0].description != embed.description
+                embed_changed = embed is not None and (
+                    not message.embeds or message.embeds[0].to_dict() != embed.to_dict()
                 )
-                if layout_changed or description_changed:
-                    if embed is None:
-                        await message.edit(view=view)
-                    else:
-                        await message.edit(view=view, embed=embed)
+                if layout_changed or embed_changed:
+                    changes = {"view": view}
+                    if embed_changed:
+                        changes["embed"] = embed
+                    await message.edit(**changes)
                     updated += 1
             except discord.NotFound:
                 continue
             except (discord.HTTPException, TypeError, ValueError) as error:
-                print(f"[Raid Controls] Could not update message {message_id}: {error}")
+                print(f"[Raid Messages] Could not update message {message_id}: {error}")
     if updated:
-        print(f"[Raid Controls] Updated buttons on {updated} existing message(s).")
+        print(f"[Raid Messages] Updated {updated} existing message(s).")
 
 
 async def _ensure_permanent_panels() -> None:
@@ -220,7 +224,7 @@ async def on_ready():
     await _sync_guild_names()
     await _ensure_permanent_panels()
     if existing_signups:
-        await _refresh_existing_raid_controls(existing_signups)
+        await _refresh_existing_raid_messages(existing_signups)
 
     try:
         await bot.change_presence(

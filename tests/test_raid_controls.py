@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, Mock, PropertyMock, patch
 
 import discord
 
-from bot import _refresh_existing_raid_controls
+from bot import _refresh_existing_raid_messages
 from services.comp.comp_description import DEFAULT_COMP_DESCRIPTION
 from services.comp.comp_message_service import _apply_signup_metadata_to_comp_data, build_posted_comp_message
 from services.comp.roster_comp_service import analyze_roster_comp
@@ -107,27 +107,35 @@ class RaidControlLayoutTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(picker.user_id, "39")
             self.assertEqual(picker.player_offset, 25)
 
-    async def test_restart_moves_controls_on_existing_messages_without_rewriting_content(self):
-        signup = SimpleNamespace(components=[], edit=AsyncMock())
-        comp_view = discord.ui.View()
-        comp_view.add_item(discord.ui.Button(label="Comp", custom_id="signup_comp:11"))
+    async def test_restart_refreshes_existing_embeds_without_rewriting_content(self):
+        raid_type = "barrow_deeps"
+        player = {"class": "Druid", "spec": "Balance", "name": "Player", "role": "Ranged"}
+        comp_data = {"raid_type": raid_type, "group_1": [("44", player)]}
+        comp_embed, comp_view = build_posted_comp_message("11", comp_data)
+        comp_embed.add_field(name="Bench (1)", value="Old bench")
+        signup = SimpleNamespace(
+            components=[SimpleNamespace(to_dict=lambda row=row: row) for row in SignupView("11").to_components()],
+            embeds=[discord.Embed(title="Raid Signup")],
+            edit=AsyncMock(),
+        )
         comp = SimpleNamespace(
             components=[SimpleNamespace(to_dict=lambda row=row: row) for row in comp_view.to_components()],
-            embeds=[],
+            embeds=[comp_embed],
             edit=AsyncMock(),
         )
         channel = SimpleNamespace(fetch_message=AsyncMock(side_effect={11: signup, 22: comp}.get))
         guild = SimpleNamespace(get_channel_or_thread=Mock(return_value=channel))
-        player = {"class": "Druid", "spec": "Balance", "name": "Player", "role": "Ranged"}
         with patch("bot.bot.get_guild", return_value=guild):
-            await _refresh_existing_raid_controls({"11": {
-                "guild_id": 1, "channel_id": 2, "comp_message_id": 22,
-                "last_comp_data": {"raid_type": "barrow_deeps", "group_1": [("44", player)]},
+            await _refresh_existing_raid_messages({"11": {
+                "guild_id": 1, "channel_id": 2, "comp_message_id": 22, "raid_type": raid_type,
+                "users": {"44": player}, "last_comp_data": comp_data,
             }})
         signup.edit.assert_awaited_once()
-        self.assertEqual(set(signup.edit.call_args.kwargs), {"view"})
+        self.assertEqual(set(signup.edit.call_args.kwargs), {"view", "embed"})
+        self.assertIn("`1` Player", str(signup.edit.call_args.kwargs["embed"].to_dict()))
         comp.edit.assert_awaited_once()
-        self.assertNotIn("content", comp.edit.call_args.kwargs)
+        self.assertEqual(set(comp.edit.call_args.kwargs), {"view", "embed"})
+        self.assertNotIn("Old bench", str(comp.edit.call_args.kwargs["embed"].to_dict()))
         self.assertEqual(comp.edit.call_args.kwargs["view"].children[0].style, discord.ButtonStyle.link)
 
     async def test_build_comp_supports_composition_choice_and_bench_selection(self):

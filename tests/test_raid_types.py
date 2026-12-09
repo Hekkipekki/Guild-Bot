@@ -94,8 +94,42 @@ class RaidTypeTests(unittest.TestCase):
                 self.assertIn("MeleeOne", melee.value)
                 self.assertIn(f"Ranged {size - 1}", ranged.value)
                 self.assertTrue(all(field.inline for field in (tank, melee, ranged)))
+                self.assertTrue(all(field.value.endswith("\n\u200b") for field in (tank, melee, ranged)))
                 self.assertIn("AwayOne", embed.fields[-1].value)
                 self.assertFalse(embed.fields[-1].inline)
+
+    def test_class_groups_keep_global_signup_numbers_when_status_changes(self):
+        users = {
+            "99": {"status": "sign", "role": "Ranged", "class": "Warlock", "name": "WarlockOne", "timestamp": 1},
+            "21": {"status": "sign", "role": "Ranged", "class": "Mage", "name": "MageOne", "timestamp": 2},
+            "87": {"status": "sign", "role": "Ranged", "class": "Warlock", "name": "WarlockTwo", "timestamp": 3},
+            "47": {"status": "late", "role": "Tank", "class": "Druid", "name": "TankOne", "timestamp": 4},
+        }
+        signup = {"raid_type": "barrow_deeps", "users": users}
+        embed = build_signup_embed("Raid", "", signup)
+        self.assertEqual(embed.fields[9].value.splitlines(), [
+            "`2` MageOne", "`1` WarlockOne", "`3` WarlockTwo", "\u200b",
+        ])
+        self.assertEqual(embed.fields[-1].value, "`4` TankOne")
+
+        users["99"].update(status="late", timestamp=5)
+        embed = build_signup_embed("Raid", "", signup)
+        self.assertEqual(embed.fields[9].value.splitlines()[:2], ["`2` MageOne", "`3` WarlockTwo"])
+        self.assertIn("`1` WarlockOne", embed.fields[-1].value)
+
+    def test_comp_displays_only_late_below_the_groups(self):
+        comp = {
+            "raid_type": "barrow_deeps",
+            "bench_players": [("1", {"name": "Benched"})],
+            "late_players": [("2", {"name": "RunningLate"})],
+            "tentative_players": [("3", {"name": "Tentative"})],
+            "absence_players": [("4", {"name": "Absent"})],
+        }
+        embed = build_comp_embed(comp)
+        self.assertEqual([field.name for field in embed.fields[:4]], ["Raid", "Group 1", "Group 2", "\u200b"])
+        self.assertTrue(embed.fields[-1].name.endswith("Late (1)"))
+        self.assertEqual(embed.fields[-1].value, "RunningLate")
+        self.assertEqual(len(embed.fields), 5)
 
     @patch("services.comp.roster_comp_service.load_signups")
     def test_large_comps_fill_parties_and_bench_overflow(self, load):

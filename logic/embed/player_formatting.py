@@ -26,10 +26,13 @@ def _has_note(info: dict) -> bool:
     return bool((info.get("note") or "").strip())
 
 
-def format_player_line(user_id: str, info: dict) -> str:
+def format_player_line(user_id: str, info: dict, *, signup_number: int | None = None) -> str:
     spec = info.get("spec", "Unknown")
     emoji = get_spec_emoji_text(spec)
     player_text = get_player_display_text(user_id, info)
+
+    if signup_number is not None:
+        player_text = f"`{signup_number}` {player_text}"
 
     if _has_note(info):
         player_text = f"{player_text}{NOTE_MARKER}"

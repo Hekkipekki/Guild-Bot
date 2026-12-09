@@ -11,10 +11,17 @@ from logic.unassigned import get_unassigned_players
 
 
 BLANK = "\u200b"
+OTHER_STATUSES = (("Late", "late"), ("Tentative", "tentative"), ("Bench", "bench"), ("Absence", "absence"))
 
 
-def _player_lines(players: list) -> str:
-    return "\n".join(format_player_line(user_id, info) for user_id, info in players) or "—"
+def _player_lines(players: list[tuple[str, dict]], numbers: dict[str, int]) -> list[str]:
+    grouped = sorted(players, key=lambda member: (
+        (member[1].get("class") or "~").casefold(), numbers[member[0]],
+    ))
+    return [
+        format_player_line(user_id, info, signup_number=numbers[user_id])
+        for user_id, info in grouped
+    ]
 
 
 def _dps_role(player: dict) -> str:
@@ -27,38 +34,45 @@ def _dps_role(player: dict) -> str:
     return "Other DPS"
 
 
-def _add_roster_columns(embed: discord.Embed, roles: dict, icons: dict) -> None:
+def _add_roster_columns(
+    embed: discord.Embed, roles: dict, icons: dict, numbers: dict[str, int], *, space_after: bool,
+) -> None:
     tanks = roles["Tank"]
     healers = roles["Healer"]
     dps = {"Melee": [], "Ranged": [], "Other DPS": []}
     for player in roles["DPS"]:
         dps[_dps_role(player[1])].append(player)
 
-    tank_and_healer = (
-        f"{_player_lines(tanks)}\n\n"
-        f"**{icons['healer']} __Healer__ ({len(healers)})**\n{_player_lines(healers)}"
-    )
+    tank_lines = "\n".join(_player_lines(tanks, numbers)) or "-"
+    healer_lines = "\n".join(_player_lines(healers, numbers)) or "-"
+    tank_and_healer = f"{tank_lines}\n\n**{icons['healer']} __Healer__ ({len(healers)})**\n{healer_lines}"
     columns = (
         (f"{icons['tank']} __Tank__ ({len(tanks)})", tank_and_healer),
-        (f"{icons['melee']} __Melee__ ({len(dps['Melee'])})", _player_lines(dps["Melee"])),
-        (f"{icons['ranged']} __Ranged__ ({len(dps['Ranged'])})", _player_lines(dps["Ranged"])),
+        (f"{icons['melee']} __Melee__ ({len(dps['Melee'])})", "\n".join(_player_lines(dps["Melee"], numbers)) or "-"),
+        (f"{icons['ranged']} __Ranged__ ({len(dps['Ranged'])})", "\n".join(_player_lines(dps["Ranged"], numbers)) or "-"),
     )
     names = [name for name, _ in columns]
     chunks = [field_chunks(value) for _, value in columns]
-    for index, row in enumerate(zip_longest(*chunks, fillvalue=BLANK)):
+    rows = list(zip_longest(*chunks, fillvalue=BLANK))
+    other = dps["Other DPS"]
+    for index, row in enumerate(rows):
+        add_space = space_after and not other and index == len(rows) - 1
         for name, value in zip(names, row):
+            if add_space and len(value) <= 1022:
+                value += f"\n{BLANK}"
             embed.add_field(name=name if index == 0 else BLANK, value=value, inline=True)
 
-    other = dps["Other DPS"]
     if other:
-        embed.add_field(name=f"{icons['dps']} Other DPS ({len(other)})", value=_player_lines(other), inline=False)
+        value = "\n".join(_player_lines(other, numbers))
+        if space_after:
+            value += f"\n{BLANK}"
+        embed.add_field(name=f"{icons['dps']} Other DPS ({len(other)})", value=value, inline=False)
 
 
-def _status_lines(players: list) -> str:
+def _status_lines(players: list[tuple[str, dict]], numbers: dict[str, int]) -> str:
     rows = []
     current = ""
-    for user_id, info in players:
-        player = format_player_line(user_id, info)
+    for player in _player_lines(players, numbers):
         if current and len(current) + len(player) + 3 > 1000:
             rows.append(current)
             current = ""
@@ -68,8 +82,15 @@ def _status_lines(players: list) -> str:
 
 
 def build_classic_signup_embed(title: str, description: str, signup: dict) -> discord.Embed:
-    roster = rebuild_roster(signup.get("users", {}), use_legacy_role_limits=not signup.get("raid_type"))
+    users = signup.get("users", {})
+    roster = rebuild_roster(users, use_legacy_role_limits=not signup.get("raid_type"))
     roles = roster["roles"]
+    status_groups = [(label, key, roster[key]) for label, key in OTHER_STATUSES if roster[key]]
+    visible_groups = [*roles.values(), *(entries for _, _, entries in status_groups)]
+    visible_ids = {user_id for group in visible_groups for user_id, _ in group}
+    # Signup entries retain their insertion order when a player updates their response.
+    response_order = (user_id for user_id in users if user_id in visible_ids)
+    numbers = {user_id: number for number, user_id in enumerate(response_order, start=1)}
     total_signed = sum(map(len, roles.values()))
     icons = get_summary_icons()
     embed = discord.Embed(title=title, description=description, color=discord.Color.purple())
@@ -84,12 +105,10 @@ def build_classic_signup_embed(title: str, description: str, signup: dict) -> di
         embed.add_field(name=label, value=value, inline=True)
 
     embed.add_field(name="Signed Players", value=BLANK, inline=False)
-    _add_roster_columns(embed, roles, icons)
+    _add_roster_columns(embed, roles, icons, numbers, space_after=bool(status_groups))
 
-    for label, key in (("Late", "late"), ("Tentative", "tentative"), ("Bench", "bench"), ("Absence", "absence")):
-        entries = roster[key]
-        if entries:
-            embed.add_field(name=f"{icons[key]} {label} ({len(entries)})", value=_status_lines(entries), inline=False)
+    for label, key, entries in status_groups:
+        embed.add_field(name=f"{icons[key]} {label} ({len(entries)})", value=_status_lines(entries, numbers), inline=False)
 
     unassigned = get_unassigned_players(signup)
     if unassigned:
