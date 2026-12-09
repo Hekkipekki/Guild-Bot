@@ -11,6 +11,7 @@ from cogs.guild_admin import GuildAdminCommands
 from services.professions.profession_service import (
     CATALOG,
     OVERVIEW,
+    build_overview_embeds,
     build_overview_pages,
     bump_profession_overview,
     change_recipes,
@@ -70,11 +71,16 @@ class ProfessionDirectoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(f"**{recipe}** · <@42> <@43>", profession_payload["embed"].description)
         self.assertTrue(profession_payload["view"].is_persistent())
         overview_payload = overview_messages[200].edit.await_args.kwargs
+        alchemy_embed, = overview_payload["embeds"]
+        self.assertEqual(alchemy_embed.title, "Alchemy")
+        self.assertEqual(alchemy_embed.author.name, "Professions Overview")
+        self.assertEqual(alchemy_embed.description, "<#10>")
+        self.assertEqual(alchemy_embed.fields[0].name, "Flasks")
         self.assertIn(f"**[{recipe}](https://www.wowhead.com/forever/spell=17636)** · <@42> <@43>",
-                      overview_payload["content"])
-        self.assertIsNone(overview_payload["embed"])
+                      alchemy_embed.fields[0].value)
+        self.assertIsNone(overview_payload["content"])
         self.assertIsNone(overview_payload["view"])
-        self.assertTrue(overview_payload["suppress"])
+        self.assertFalse(overview_payload["suppress"])
         for payload in (profession_payload, overview_payload):
             self.assertEqual(payload["allowed_mentions"].to_dict(), {"parse": []})
 
@@ -128,11 +134,12 @@ class ProfessionDirectoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(change_recipes(9, "alchemy", 42, {"Flask of Distilled Wisdom": True}), 1)
         self.assertEqual(change_recipes(9, "tailoring", 42, {"Mooncloth Boots": True}), 1)
         self.assertEqual(await refresh_professions(None, guild, "tailoring"), [])
-        text = messages[200].edit.await_args.kwargs["content"]
-        self.assertIn("## Alchemy", text)
-        self.assertIn("## Tailoring", text)
-        self.assertIn("**[Mooncloth Boots](https://www.wowhead.com/forever/spell=19435)** · <@42>", text)
-        self.assertTrue(channel.send.await_args_list[0].kwargs["suppress_embeds"])
+        alchemy, tailoring = messages[200].edit.await_args.kwargs["embeds"]
+        self.assertEqual(alchemy.title, "Alchemy")
+        self.assertEqual(tailoring.title, "Tailoring")
+        self.assertIn("**[Mooncloth Boots](https://www.wowhead.com/forever/spell=19435)** · <@42>",
+                      tailoring.fields[0].value)
+        self.assertFalse(channel.send.await_args_list[0].kwargs["suppress_embeds"])
         self.assertEqual(channel.send.await_count, 2)
 
         await bump_profession_overview(guild, 999)
@@ -170,6 +177,53 @@ class ProfessionDirectoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(len(page) <= 2000 and "Tailoring" in page for page in pages))
         for name in names:
             self.assertIn(recipe_line(name, ["42"], link=True), "\n".join(pages))
+
+    def test_grouped_embeds_use_one_profession_title_and_smaller_specialty_fields(self):
+        branches = ("leatherworking", "dragonscale", "elemental", "tribal", "axesmith", "swordsmith")
+        data = {
+            "panels": {OVERVIEW: {"channel_id": 20}, "tribal": {"channel_id": 5}},
+            "recipes": {key: {next(iter(CATALOG[key]["recipes"])): ["42"]} for key in branches},
+        }
+        blacksmithing, leatherworking = build_overview_embeds(data)[0]
+        self.assertEqual(blacksmithing.title, "Blacksmithing")
+        self.assertEqual([field.name for field in blacksmithing.fields], ["Axesmith", "Swordsmith"])
+        self.assertEqual(leatherworking.title, "Leatherworking")
+        self.assertEqual([field.name for field in leatherworking.fields],
+                         ["General", "Dragonscale", "Elemental", "Tribal"])
+        self.assertTrue(all(field.inline for field in leatherworking.fields))
+        self.assertTrue(leatherworking.fields[-1].value.startswith("<#5>\n"))
+
+    def test_rich_overview_splits_large_catalogs_without_losing_recipe_lines(self):
+        contacts = [str(10**18 + number) for number in range(5)]
+        recipes = {key: {name: contacts for name in profession["recipes"]} for key, profession in CATALOG.items()}
+        messages = build_overview_embeds({"panels": {}, "recipes": recipes})
+        self.assertGreater(len(messages), 1)
+        self.assertTrue(all(0 < len(cards) <= 10 and sum(map(len, cards)) <= 6000 for cards in messages))
+        cards = [card for message in messages for card in message]
+        self.assertTrue(all(0 < len(card.fields) <= 25 for card in cards))
+        fields = [field for card in cards for field in card.fields]
+        self.assertTrue(all(0 < len(field.value) <= 1024 for field in fields))
+        self.assertTrue(any(not field.inline for field in fields))
+        expected = {recipe_line(name, contacts, limit=4, link=True) for names in recipes.values() for name in names}
+        rendered = {line for field in fields for line in field.value.splitlines()}
+        self.assertEqual(rendered, expected)
+
+    async def test_overview_keeps_working_when_channel_cannot_embed_links(self):
+        root = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch("data.guild_data.GUILDS_ROOT", Path(root)))
+        channel, messages = _channel(200)
+        channel.permissions_for = Mock(return_value=discord.Permissions.none())
+        guild = SimpleNamespace(id=9, me=object(), get_channel=Mock(return_value=channel))
+        result = await configure_profession(None, guild, OVERVIEW, 20)
+        self.assertIn("Grant Embed Links", result)
+        payload = channel.send.await_args_list[0].kwargs
+        self.assertTrue(payload["content"].startswith("# Professions Overview"))
+        self.assertEqual(payload["embeds"], [])
+        channel.permissions_for.return_value.embed_links = True
+        self.assertEqual(await refresh_professions(None, guild, OVERVIEW), [])
+        self.assertFalse(messages[200].edit.await_args.kwargs["suppress"])
+        self.assertEqual(messages[200].edit.await_args.kwargs["embeds"][0].title, "Professions Overview")
+        self.assertEqual(channel.send.await_count, 2)
 
     def test_unmapped_recipe_links_to_its_exact_wowhead_forever_search(self):
         self.assertEqual(

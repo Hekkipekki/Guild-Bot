@@ -93,7 +93,7 @@
     }
   },
   "blacksmithing": {
-    "name": "Blacksmithing (General)",
+    "name": "Blacksmithing",
     "url": "https://www.wowhead.com/forever/guide/professions/blacksmithing/overview",
     "recipes": {
       "Acolyte's Boots": "General plans",
@@ -416,7 +416,7 @@
     }
   },
   "leatherworking": {
-    "name": "Leatherworking (General)",
+    "name": "Leatherworking",
     "url": "https://www.wowhead.com/forever/guide/professions/leatherworking-overview-trainer-locations-recipes",
     "recipes": {
       "Black Dragonscale Helm": "General patterns",

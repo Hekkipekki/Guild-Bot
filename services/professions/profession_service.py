@@ -17,6 +17,15 @@ WOWHEAD_RECIPE_LINKS = json.loads(Path(__file__).with_name("wowhead_recipe_links
 WOWHEAD_FOREVER = "https://www.wowhead.com/forever"
 PROFESSION_NAMES = {key: profession["name"] for key, profession in CATALOG.items()}
 PANEL_NAMES = {OVERVIEW: "Professions Overview", **PROFESSION_NAMES}
+OVERVIEW_PROFESSIONS = {
+    "alchemy": (),
+    "blacksmithing": ("armorsmith", "weaponsmith", "axesmith", "hammersmith", "swordsmith"),
+    "enchanting": (),
+    "leatherworking": ("dragonscale", "elemental", "tribal"),
+    "tailoring": (),
+}
+EMPTY_OVERVIEW = "No crafters listed yet. Use the controls below to add your first recipes."
+EMPTY_CATEGORY = "No recipes listed yet."
 _refresh_locks = defaultdict(asyncio.Lock)
 
 
@@ -104,23 +113,74 @@ def build_profession_embed(guild_id: int, key: str) -> discord.Embed:
     return embed
 
 
-def build_overview_pages(data: dict) -> list[str]:
-    pages = ["# Professions Overview"]
+def _overview_sections(data: dict):
     panels = data["panels"]
     directory = data["recipes"]
-    for key, name in PROFESSION_NAMES.items():
-        groups = _recipe_groups(key, directory.get(key, {}), link=True)
-        if not groups and key not in panels:
-            continue
-        heading = f"## {name}"
-        if key in panels:
-            heading += f" · <#{panels[key]['channel_id']}>"
-        category_blocks = [
-            (f"**{category}**\n", [f"- {line}" for line in lines])
-            for category, lines in groups.items()
-        ] or [("", ["-# No recipes listed yet."])]
+    for key, specializations in OVERVIEW_PROFESSIONS.items():
+        blocks = []
+        for category, lines in _recipe_groups(key, directory.get(key, {}), link=True).items():
+            label = "General" if category in ("General plans", "General patterns") else category
+            blocks.append((label, lines))
+        for specialty in specializations:
+            groups = _recipe_groups(specialty, directory.get(specialty, {}), link=True)
+            channel_id = panels.get(specialty, {}).get("channel_id")
+            for category, lines in groups.items():
+                links = [f"<#{channel_id}>"] if channel_id else []
+                blocks.append((category, [*links, *lines]))
+            if channel_id and not groups:
+                blocks.append((specialty.title(), [f"<#{channel_id}>", EMPTY_CATEGORY]))
+        if blocks or key in panels:
+            yield PROFESSION_NAMES[key], panels.get(key, {}).get("channel_id"), blocks
+
+
+def build_overview_embeds(data: dict) -> list[list[discord.Embed]]:
+    messages = [[]]
+    message_length = 0
+    for profession, channel_id, blocks in _overview_sections(data):
+        description = f"<#{channel_id}>" if channel_id else None
+        if not blocks:
+            description = "\n".join(filter(None, (description, EMPTY_CATEGORY)))
+        card = discord.Embed(title=profession, description=description, color=discord.Color.purple())
+        if not messages[0]:
+            card.set_author(name=PANEL_NAMES[OVERVIEW])
+        cards = [card]
+        for category, lines in blocks:
+            # Keep each recipe and its crafters together when a field fills up.
+            chunks = [lines[0]]
+            for line in lines[1:]:
+                if len(chunks[-1]) + len(line) + 1 > 1024:
+                    chunks.append(line)
+                else:
+                    chunks[-1] += f"\n{line}"
+            for index, value in enumerate(chunks):
+                label = f"{category} (continued)" if index else category
+                if len(card.fields) == 25 or len(card) + len(label) + len(value) > 6000:
+                    card = discord.Embed(title=profession, color=discord.Color.purple())
+                    cards.append(card)
+                card.add_field(name=label, value=value, inline=len(lines) <= 5 and len(chunks) == 1)
+        for card in cards:
+            if message_length + len(card) > 6000 or len(messages[-1]) == 10:
+                messages.append([])
+                message_length = 0
+            messages[-1].append(card)
+            message_length += len(card)
+    if not messages[0]:
+        messages[0].append(discord.Embed(
+            title=PANEL_NAMES[OVERVIEW], description=EMPTY_OVERVIEW, color=discord.Color.purple(),
+        ))
+    return messages
+
+
+def build_overview_pages(data: dict) -> list[str]:
+    title = f"# {PANEL_NAMES[OVERVIEW]}"
+    pages = [title]
+    for profession, channel_id, blocks in _overview_sections(data):
+        heading = f"## {profession}"
+        if channel_id:
+            heading += f" · <#{channel_id}>"
         section_start = f"\n\n{heading}\n"
-        for category_heading, lines in category_blocks:
+        for category, lines in blocks or [("", [EMPTY_CATEGORY])]:
+            category_heading = f"**{category}**\n" if category else ""
             prefix = section_start + category_heading
             for line in lines:
                 if len(pages[-1]) + len(prefix) + len(line) > 2000:
@@ -129,8 +189,8 @@ def build_overview_pages(data: dict) -> list[str]:
                     pages[-1] += prefix + line
                 prefix = "\n"
             section_start = "\n\n"
-    if len(pages) == 1 and pages[0] == "# Professions Overview":
-        pages[0] += "\n\nNo crafters listed yet. Use the controls below to add your first recipes."
+    if pages == [title]:
+        pages[0] += f"\n\n{EMPTY_OVERVIEW}"
     return pages
 
 
@@ -171,16 +231,23 @@ async def _refresh_profession_overview(guild, *, bump: bool = False) -> tuple[bo
     result = "Professions Overview updated."
     try:
         channel = guild.get_channel(channel_id) or await guild.fetch_channel(channel_id)
-        for index, content in enumerate(build_overview_pages(data)):
+        bot_member = getattr(guild, "me", None)
+        rich = bot_member is None or channel.permissions_for(bot_member).embed_links
+        if rich:
+            posts = [{"content": None, "embeds": embeds} for embeds in build_overview_embeds(data)]
+        else:
+            posts = [{"content": content, "embeds": []} for content in build_overview_pages(data)]
+            result += " Grant Embed Links in this channel to use the rich layout."
+        for index, payload in enumerate(posts):
             # Recreate the rest in order if a page is missing.
             message = None
             if not bump and index < len(old_pages) and not new_messages:
                 message = await _fetch_panel_message(channel, old_pages[index])
             if message is None:
-                message = await channel.send(content, allowed_mentions=mentions, suppress_embeds=True)
+                message = await channel.send(**payload, allowed_mentions=mentions, suppress_embeds=not rich)
                 new_messages.append(message.id)
             else:
-                await message.edit(content=content, embed=None, view=None, allowed_mentions=mentions, suppress=True)
+                await message.edit(**payload, view=None, allowed_mentions=mentions, suppress=not rich)
             overview.append(message)
 
         if not overview[0].pinned:

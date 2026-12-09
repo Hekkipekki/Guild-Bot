@@ -39,8 +39,6 @@ PROFESSION_ICONS = {
     "tailoring": "🧵",
 }
 PROFESSION_BUTTON_LABELS = {
-    "blacksmithing": "Blacksmithing",
-    "leatherworking": "Leatherworking",
     "armorsmith": "Armorsmith",
     "weaponsmith": "Weaponsmith",
     "axesmith": "Axesmith",
