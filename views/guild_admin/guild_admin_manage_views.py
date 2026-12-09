@@ -1,6 +1,6 @@
 import discord
 
-from utils.localization import LocalizedView, tr
+from utils.localization import tr
 
 from constants.raid_types import RAID_TYPES
 
@@ -20,9 +20,9 @@ from services.guild.raid_team_service import get_raid_teams
 from utils.emoji_helpers import parse_button_emoji
 from utils.panel_helpers import send_panel_error
 from utils.ui_timing import SETUP_PANEL_IDLE_SECONDS
-from views.guild_admin.setup_panel import edit_setup_panel, extend_setup_timer
+from views.guild_admin.setup_panel import SetupAdminView, SetupRaidTeamPicker, edit_setup_panel, extend_setup_timer
 from views.guild_admin.guild_admin_helpers import build_guild_config_embed
-from views.raid_team_picker import RaidTeamPicker, raid_team_options
+from views.raid_team_picker import raid_team_options
 
 
 async def _return_to_setup_overview(
@@ -125,7 +125,7 @@ class ConfirmUserSelectionButton(discord.ui.Button):
         )
 
 
-class ConfirmUserSelectionView(LocalizedView):
+class ConfirmUserSelectionView(SetupAdminView):
     def __init__(self, *, mode: str):
         super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
         self.mode = mode
@@ -135,7 +135,7 @@ class ConfirmUserSelectionView(LocalizedView):
         self.add_item(BackToSetupButton(row=1))
 
 
-class RaidAdminManageChoiceView(LocalizedView):
+class RaidAdminManageChoiceView(SetupAdminView):
     def __init__(self):
         super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
 
@@ -194,7 +194,7 @@ class SchedulingChannelSelect(discord.ui.ChannelSelect):
         )
 
 
-class SchedulingTeamPicker(RaidTeamPicker):
+class SchedulingTeamPicker(SetupRaidTeamPicker):
     def __init__(self, guild_id: int, selected_id: str | None):
         super().__init__(
             raid_team_options(get_raid_teams(guild_id), selected_id),
@@ -279,7 +279,7 @@ class RaidWeekdaysSelect(discord.ui.Select):
         )
 
 
-class RaidWeekdaysManageView(LocalizedView):
+class RaidWeekdaysManageView(SetupAdminView):
     def __init__(
         self, guild_id: int, raid_type: str, team_id: str, team_name: str, *, from_team_roster: bool,
     ):
@@ -322,7 +322,7 @@ class RaidWeekdaysManageView(LocalizedView):
         await show_scheduling_settings(interaction, self.team_id, from_team_roster=self.from_team_roster)
 
 
-class SchedulingChannelManageView(LocalizedView):
+class SchedulingChannelManageView(SetupAdminView):
     def __init__(self, team_id: str, team_name: str, *, from_team_roster: bool):
         super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
         self.team_id = team_id

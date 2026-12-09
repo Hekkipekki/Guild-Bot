@@ -1,6 +1,7 @@
 import discord
 
 from utils.localization import activate_language, tr
+from utils.permissions import can_manage_raid_tools
 from discord.ext import commands
 
 from constants.raid_types import RAID_TYPES
@@ -87,7 +88,7 @@ class SignupCommands(commands.Cog):
 
     @commands.command()
     @commands.guild_only()
-    @commands.has_permissions(administrator=True)
+    @commands.check(lambda ctx: can_manage_raid_tools(ctx.author))
     async def template(self, ctx: commands.Context, size: str | None = None):
         activate_language(getattr(ctx.guild, "id", None))
         raid_types = {str(capacity): raid_type for raid_type, (_, capacity) in RAID_TYPES.items()}

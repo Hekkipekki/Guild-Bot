@@ -37,7 +37,7 @@ def build_setup_help_embed() -> discord.Embed:
     return _base_embed(
         tr("Setup Help"),
         "\n\n".join((
-            tr("Run `/setup` as a server administrator."),
+            tr("Server administrators and members listed under **Admins** can use `/setup`."),
             tr("Choose the bot's language, raid admins, raid teams, scheduling channel, and professions channel."),
             tr("Raid admins use `/raid` to create a raid."),
         )),
@@ -77,7 +77,7 @@ def build_professions_help_embed() -> discord.Embed:
             tr("Select the recipes you can make, or paste a list using Add by Name. Save Changes updates your listings."),
             tr("Click a recipe in the overview to open Wowhead, or click a crafter's name to contact them."),
             tr("Server admins and authorized raid admins can use **Admin** to add recipes for another member."),
-            tr("Server admins can choose the professions channel in `/setup`."),
+            tr("Server administrators and Guild Bot admins can choose the professions channel in `/setup`."),
         )),
     )
 

@@ -2,25 +2,17 @@ import asyncio
 
 import discord
 
-from utils.localization import activate_language, tr
 from discord import app_commands
 from discord.ext import commands
 from data.guild_data import ensure_guild_files
 from services.professions.profession_service import bump_profession_overview, overview_channel_id
 
-from utils.discord_utils import send_ephemeral_error
-from utils.ui_timing import ERROR_MESSAGE_AUTO_DELETE_SECONDS
 from views.guild_admin.guild_admin_helpers import build_guild_config_embed
 from views.guild_admin.guild_admin_view import GuildSetupView
-from views.guild_admin.setup_panel import start_setup_timer
+from views.guild_admin.setup_panel import require_setup_admin, start_setup_timer
 
 
 OVERVIEW_BUMP_DELAY_SECONDS = 5
-
-
-def _is_guild_admin(interaction: discord.Interaction) -> bool:
-    user = interaction.user
-    return getattr(user.guild_permissions, "administrator", False)
 
 
 class GuildAdminCommands(commands.Cog):
@@ -53,41 +45,13 @@ class GuildAdminCommands(commands.Cog):
         self._overview_bumps.pop(guild.id, None)
         asyncio.create_task(bump_profession_overview(guild, channel_id))
 
-    async def _deny_if_not_admin(self, interaction: discord.Interaction) -> bool:
-        if _is_guild_admin(interaction):
-            return False
-
-        await send_ephemeral_error(
-            interaction,
-            tr("⛔ You must be a server administrator to use this command."),
-            delete_after=ERROR_MESSAGE_AUTO_DELETE_SECONDS,
-        )
-        return True
-
-    async def _get_guild_or_fail(
-        self,
-        interaction: discord.Interaction,
-    ) -> discord.Guild | None:
-        guild = interaction.guild
-        if guild is None:
-            await send_ephemeral_error(
-                interaction,
-                tr("⚠ This command can only be used in a server."),
-                delete_after=ERROR_MESSAGE_AUTO_DELETE_SECONDS,
-            )
-            return None
-        return guild
-
     @app_commands.command(name="setup", description="Open the server setup panel.")
+    @app_commands.guild_only()
     async def setup_panel(self, interaction: discord.Interaction):
-        activate_language(interaction.guild_id)
-        if await self._deny_if_not_admin(interaction):
+        if not await require_setup_admin(interaction):
             return
 
-        guild = await self._get_guild_or_fail(interaction)
-        if guild is None:
-            return
-
+        guild = interaction.guild
         ensure_guild_files(guild.id)
 
         await interaction.response.send_message(

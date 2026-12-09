@@ -3,8 +3,39 @@ import asyncio
 import discord
 
 from utils.discord_utils import delete_interaction_after
-from utils.panel_helpers import safe_panel_edit
+from utils.localization import LocalizedModal, LocalizedView, activate_language, tr
+from utils.panel_helpers import safe_panel_edit, send_panel_error
+from utils.permissions import can_manage_raid_tools
 from utils.ui_timing import SETUP_PANEL_IDLE_SECONDS, SHORT_CONFIRMATION_AUTO_DELETE_SECONDS
+from views.raid_team_picker import RaidTeamPicker
+
+
+async def require_setup_admin(interaction: discord.Interaction) -> bool:
+    activate_language(interaction.guild_id)
+    if can_manage_raid_tools(interaction):
+        return True
+    if interaction.guild is None:
+        await send_panel_error(interaction, tr("This command can only be used in a server."))
+    else:
+        await send_panel_error(interaction, tr("Only server administrators and Guild Bot admins can configure the bot."))
+    return False
+
+
+class _SetupAdminInteraction:
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        return await require_setup_admin(interaction)
+
+
+class SetupAdminView(_SetupAdminInteraction, LocalizedView):
+    pass
+
+
+class SetupAdminModal(_SetupAdminInteraction, LocalizedModal):
+    pass
+
+
+class SetupRaidTeamPicker(_SetupAdminInteraction, RaidTeamPicker):
+    pass
 
 
 _timers: dict[int, tuple[discord.Interaction, asyncio.Task]] = {}

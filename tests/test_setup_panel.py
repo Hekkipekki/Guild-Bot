@@ -1,16 +1,68 @@
 import asyncio
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
+import discord
+
+from cogs.guild_admin import GuildAdminCommands
+from services.guild.guild_settings_service import add_raid_control_user, remove_raid_control_user
 from utils.ui_timing import SETUP_PANEL_IDLE_SECONDS, SHORT_CONFIRMATION_AUTO_DELETE_SECONDS
 from views.guild_admin import setup_panel
-from views.guild_admin.guild_admin_view import GuildSetupView
-from views.guild_admin.raid_team_views import RaidTeamDetailView, RaidTeamMembersView
+from views.guild_admin.guild_admin_manage_views import ConfirmUserSelectionView, SchedulingTeamPicker
+from views.guild_admin.guild_admin_view import GuildSetupView, LanguageView
+from views.guild_admin.profession_setup_view import ProfessionSetupView
+from views.guild_admin.raid_team_views import (
+    ConfirmRaidTeamRemovalView, RaidTeamDetailView, RaidTeamMembersView, RaidTeamNameModal,
+)
 from views.guild_admin.setup_validation_view import SetupValidationView
 
 
 class SetupPanelTests(unittest.IsolatedAsyncioTestCase):
+    async def test_delegated_admin_can_open_and_use_setup_only_in_their_guild(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(patch("data.guild_data.GUILDS_ROOT", root))
+        denied = self.enterContext(patch.object(setup_panel, "send_panel_error", new_callable=AsyncMock))
+        self.enterContext(patch("cogs.guild_admin.start_setup_timer", new_callable=AsyncMock))
+        add_raid_control_user(9, 42)
+        interaction = Mock(spec=discord.Interaction)
+        interaction.guild_id = 9
+        interaction.guild = SimpleNamespace(id=9, name="Example Guild")
+        interaction.user = SimpleNamespace(id=42, guild_permissions=discord.Permissions.none())
+        interaction.response = SimpleNamespace(send_message=AsyncMock())
+        cog = GuildAdminCommands(None)
+        command = GuildAdminCommands.setup_panel
+
+        self.assertIsNone(command.default_permissions)
+        await command.callback(cog, interaction)
+        opened = interaction.response.send_message.await_args.kwargs["view"]
+        self.assertIsInstance(opened, GuildSetupView)
+        stages = (
+            opened, ProfessionSetupView("overview", {}), LanguageView("en"),
+            SchedulingTeamPicker(9, None), ConfirmUserSelectionView(mode="add"),
+            ConfirmRaidTeamRemovalView("team"), RaidTeamNameModal(), SetupValidationView(),
+        )
+        for stage in stages:
+            self.assertTrue(await stage.interaction_check(interaction), type(stage).__name__)
+
+        interaction.guild_id = 10
+        interaction.guild = SimpleNamespace(id=10, name="Another Guild")
+        await command.callback(cog, interaction)
+        interaction.response.send_message.assert_awaited_once()
+        denied.assert_awaited_once()
+
+        interaction.guild_id = 9
+        interaction.guild = SimpleNamespace(id=9, name="Example Guild")
+        remove_raid_control_user(9, 42)
+        for stage in stages:
+            self.assertFalse(await stage.interaction_check(interaction), type(stage).__name__)
+
+        interaction.user.guild_permissions = discord.Permissions(administrator=True)
+        await command.callback(cog, interaction)
+        self.assertEqual(interaction.response.send_message.await_count, 2)
+
     async def test_setup_navigation_replaces_the_pending_deletion(self):
         message = SimpleNamespace(id=123)
         opener = SimpleNamespace(original_response=AsyncMock(return_value=message))

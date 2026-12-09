@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import discord
 
-from utils.localization import LocalizedView, tr
+from utils.localization import tr
 
 from services.guild.setup_validation_service import (
     SetupValidationReport,
@@ -12,7 +12,7 @@ from services.guild.setup_validation_service import (
 )
 from utils.embed_theme import build_panel_embed
 from utils.ui_timing import SETUP_PANEL_IDLE_SECONDS
-from views.guild_admin.setup_panel import edit_setup_panel, extend_setup_timer
+from views.guild_admin.setup_panel import SetupAdminView, edit_setup_panel, extend_setup_timer
 
 
 _STATE_ICON = {
@@ -139,7 +139,7 @@ class BackToSetupButton(discord.ui.Button):
         )
 
 
-class SetupValidationView(LocalizedView):
+class SetupValidationView(SetupAdminView):
     def __init__(self):
         super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
         self.add_item(RefreshValidationButton())

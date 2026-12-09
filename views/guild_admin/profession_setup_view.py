@@ -1,18 +1,10 @@
 import discord
 
-from utils.localization import LocalizedView, activate_language, tr
+from utils.localization import tr
 
 from services.professions.profession_service import OVERVIEW, PANEL_NAMES, configure_profession, load_professions
-from utils.panel_helpers import send_panel_error
 from utils.ui_timing import SETUP_PANEL_IDLE_SECONDS
-from views.guild_admin.setup_panel import edit_setup_panel
-
-
-async def require_server_admin(interaction: discord.Interaction) -> bool:
-    if interaction.guild and getattr(interaction.user.guild_permissions, "administrator", False):
-        return True
-    await send_panel_error(interaction, tr("Only server administrators can configure profession channels."))
-    return False
+from views.guild_admin.setup_panel import SetupAdminView, edit_setup_panel
 
 
 async def open_profession_setup(interaction: discord.Interaction, key: str | None = None, status: str = ""):
@@ -33,7 +25,7 @@ async def open_profession_setup(interaction: discord.Interaction, key: str | Non
     )
 
 
-class ProfessionSetupView(LocalizedView):
+class ProfessionSetupView(SetupAdminView):
     def __init__(self, key: str | None, panels: dict):
         super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
         self.key = key
@@ -57,10 +49,6 @@ class ProfessionSetupView(LocalizedView):
             self.clear.disabled = not channel_id
         else:
             self.remove_item(self.clear)
-
-    async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        activate_language(interaction.guild_id)
-        return await require_server_admin(interaction)
 
     async def choose_profession(self, interaction: discord.Interaction):
         await open_profession_setup(interaction, self.profession.values[0])

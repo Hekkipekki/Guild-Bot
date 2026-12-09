@@ -1,6 +1,6 @@
 import discord
 
-from utils.localization import LocalizedModal, LocalizedView, tr
+from utils.localization import tr
 
 from logic.embed.raid_embed_limits import fit_raid_embed_fields
 from services.guild.raid_team_service import (
@@ -20,8 +20,10 @@ from utils.embed_theme import build_panel_embed
 from utils.panel_helpers import send_panel_error
 from utils.ui_timing import SETUP_PANEL_IDLE_SECONDS
 from views.guild_admin.guild_admin_manage_views import BackToSetupButton, show_scheduling_settings
-from views.guild_admin.setup_panel import edit_setup_panel, extend_setup_timer, show_setup_modal
-from views.raid_team_picker import RaidTeamPicker, raid_team_options
+from views.guild_admin.setup_panel import (
+    SetupAdminModal, SetupAdminView, SetupRaidTeamPicker, edit_setup_panel, extend_setup_timer, show_setup_modal,
+)
+from views.raid_team_picker import raid_team_options
 
 
 async def open_raid_teams(interaction: discord.Interaction, *, message: str | None = None):
@@ -60,7 +62,7 @@ async def open_raid_team(interaction: discord.Interaction, team_id: str):
     )
 
 
-class RaidTeamsView(RaidTeamPicker):
+class RaidTeamsView(SetupRaidTeamPicker):
     def __init__(self, guild_id: int):
         teams = get_raid_teams(guild_id)
         super().__init__(
@@ -96,7 +98,7 @@ async def open_raid_team_removal(interaction: discord.Interaction):
     )
 
 
-class RaidTeamRemovalPicker(RaidTeamPicker):
+class RaidTeamRemovalPicker(SetupRaidTeamPicker):
     def __init__(self, teams: dict):
         super().__init__(raid_team_options(teams), self.confirm_selection, timeout=SETUP_PANEL_IDLE_SECONDS)
 
@@ -123,7 +125,7 @@ class RaidTeamRemovalPicker(RaidTeamPicker):
         await open_raid_teams(interaction)
 
 
-class ConfirmRaidTeamRemovalView(LocalizedView):
+class ConfirmRaidTeamRemovalView(SetupAdminView):
     def __init__(self, team_id: str):
         super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
         self.team_id = team_id
@@ -131,10 +133,6 @@ class ConfirmRaidTeamRemovalView(LocalizedView):
     @discord.ui.button(label="Confirm Removal", style=discord.ButtonStyle.danger)
     async def confirm(self, interaction: discord.Interaction, _button: discord.ui.Button):
         guild = interaction.guild
-        if guild is None or not interaction.permissions.administrator:
-            await send_panel_error(interaction, tr("You must be a server administrator to remove a raid team."))
-            return
-
         extend_setup_timer(interaction)
         await interaction.response.defer()
         try:
@@ -151,7 +149,7 @@ class ConfirmRaidTeamRemovalView(LocalizedView):
         await open_raid_team_removal(interaction)
 
 
-class RaidTeamNameModal(LocalizedModal):
+class RaidTeamNameModal(SetupAdminModal):
     def __init__(self, *, team_id: str | None = None, name: str = ""):
         super().__init__(
             title=tr("Rename Raid Team") if team_id else tr("Create Raid Team"),
@@ -172,7 +170,7 @@ class RaidTeamNameModal(LocalizedModal):
         await open_raid_team(interaction, team_id)
 
 
-class RaidTeamDetailView(LocalizedView):
+class RaidTeamDetailView(SetupAdminView):
     def __init__(self, team_id: str, name: str):
         super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
         self.team_id = team_id
@@ -224,7 +222,7 @@ class RaidTeamDetailView(LocalizedView):
         await show_setup_modal(interaction, RaidTeamDescriptionModal(self.team_id, team.get("description", "")))
 
 
-class RaidTeamDescriptionModal(LocalizedModal, title="Default Raid Description"):
+class RaidTeamDescriptionModal(SetupAdminModal, title="Default Raid Description"):
     def __init__(self, team_id: str, description: str):
         super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
         self.team_id = team_id
@@ -247,7 +245,7 @@ class RaidTeamDescriptionModal(LocalizedModal, title="Default Raid Description")
         await open_raid_team(interaction, self.team_id)
 
 
-class RaidTeamLeaderView(LocalizedView):
+class RaidTeamLeaderView(SetupAdminView):
     def __init__(self, team_id: str):
         super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
         self.team_id = team_id
@@ -277,7 +275,7 @@ class RaidTeamLeaderView(LocalizedView):
         await open_raid_team(interaction, self.team_id)
 
 
-class RaidTeamMembersView(LocalizedView):
+class RaidTeamMembersView(SetupAdminView):
     def __init__(self, team_id: str, *, remove: bool):
         super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
         self.team_id = team_id

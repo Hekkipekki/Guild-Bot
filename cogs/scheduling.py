@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 import discord
 
 from utils.localization import activate_language, tr
+from utils.permissions import can_manage_raid_tools
 from discord.ext import commands, tasks
 from data.guild_backups import create_guild_backup
 
@@ -29,7 +30,8 @@ class SchedulingCommands(commands.Cog):
         self.daily_scheduling_refresh.cancel()
 
     @commands.command()
-    @commands.has_permissions(administrator=True)
+    @commands.guild_only()
+    @commands.check(lambda ctx: can_manage_raid_tools(ctx.author))
     async def scheduling(self, ctx: commands.Context):
         activate_language(getattr(ctx.guild, "id", None))
         if ctx.guild is None:
