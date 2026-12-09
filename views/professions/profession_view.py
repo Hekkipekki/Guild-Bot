@@ -1,4 +1,5 @@
 import asyncio
+from functools import partial
 
 import discord
 
@@ -22,6 +23,33 @@ PAGE_SIZE = 25
 PANEL_IDLE_SECONDS = 30
 MAX_EMBED_DESCRIPTION = 4096
 NO_PINGS = discord.AllowedMentions.none()
+PROFESSION_ICONS = {
+    "alchemy": "⚗️",
+    "blacksmithing": "⚒️",
+    "armorsmith": "🛡️",
+    "weaponsmith": "⚔️",
+    "axesmith": "🪓",
+    "hammersmith": "🔨",
+    "swordsmith": "🗡️",
+    "enchanting": "✨",
+    "leatherworking": "🪡",
+    "dragonscale": "🐉",
+    "elemental": "🔥",
+    "tribal": "🐾",
+    "tailoring": "🧵",
+}
+PROFESSION_BUTTON_LABELS = {
+    "blacksmithing": "Blacksmithing",
+    "leatherworking": "Leatherworking",
+    "armorsmith": "Armorsmith",
+    "weaponsmith": "Weaponsmith",
+    "axesmith": "Axesmith",
+    "hammersmith": "Hammersmith",
+    "swordsmith": "Swordsmith",
+    "dragonscale": "Dragonscale",
+    "elemental": "Elemental",
+    "tribal": "Tribal",
+}
 
 
 class ProfessionPublicView(discord.ui.View):
@@ -43,9 +71,12 @@ class ProfessionPublicView(discord.ui.View):
         if not choices:
             await interaction.response.send_message("A server admin needs to configure a profession channel first.", ephemeral=True)
             return
-        profession = choices[0] if self.key == OVERVIEW else self.key
-        view = ProfessionRecipeView(interaction.guild_id, interaction.user.id, profession, choices if self.key == OVERVIEW else [profession])
-        await interaction.response.send_message(embed=view.embed(), view=view, ephemeral=True, allowed_mentions=NO_PINGS)
+        if self.key == OVERVIEW:
+            view = ProfessionPickerView(interaction.guild_id, interaction.user.id, choices)
+            await interaction.response.send_message(view.prompt, view=view, ephemeral=True, allowed_mentions=NO_PINGS)
+        else:
+            view = ProfessionRecipeView(interaction.guild_id, interaction.user.id, self.key, [self.key])
+            await interaction.response.send_message(embed=view.embed(), view=view, ephemeral=True, allowed_mentions=NO_PINGS)
         view.reset_idle_timer(interaction)
 
 
@@ -65,19 +96,13 @@ class RecipeSearchModal(discord.ui.Modal, title="Search recipes"):
         await self.recipe_view.redraw(interaction)
 
 
-class ProfessionRecipeView(discord.ui.View):
-    def __init__(self, guild_id: int, owner_id: int, profession: str, choices: list[str]):
+class PrivateProfessionView(discord.ui.View):
+    def __init__(self, guild_id: int, owner_id: int):
         super().__init__(timeout=600)
         self.guild_id = guild_id
         self.owner_id = owner_id
-        self.profession = profession
-        self.choices = choices
-        self.page = 0
-        self.query = ""
-        self.pending: dict[str, bool] = {}
         self._message_interaction: discord.Interaction | None = None
         self._idle_task: asyncio.Task | None = None
-        self.rebuild()
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         if interaction.user.id != self.owner_id or interaction.guild_id != self.guild_id:
@@ -102,6 +127,58 @@ class ProfessionRecipeView(discord.ui.View):
             delete_interaction_after(self._message_interaction, PANEL_IDLE_SECONDS)
         )
 
+    def switch_view(self, interaction: discord.Interaction, view):
+        if self._idle_task is not None:
+            self._idle_task.cancel()
+        self.stop()
+        view.reset_idle_timer(interaction)
+
+
+class ProfessionPickerView(PrivateProfessionView):
+    prompt = "Choose a profession to find a crafter or list your recipes."
+
+    def __init__(self, guild_id: int, owner_id: int, choices: list[str]):
+        super().__init__(guild_id, owner_id)
+        self.choices = choices
+        rows = (
+            ("alchemy", "blacksmithing", "enchanting", "leatherworking", "tailoring"),
+            ("armorsmith", "weaponsmith", "axesmith", "hammersmith", "swordsmith"),
+            ("dragonscale", "elemental", "tribal"),
+        )
+        for row, keys in enumerate(rows):
+            for key in keys:
+                if key in choices:
+                    button = discord.ui.Button(
+                        label=PROFESSION_BUTTON_LABELS.get(key, PROFESSION_NAMES[key]),
+                        emoji=PROFESSION_ICONS[key],
+                        style=discord.ButtonStyle.primary if row == 0 else discord.ButtonStyle.secondary,
+                        row=row,
+                    )
+                    button.callback = partial(self.choose_profession, key)
+                    self.add_item(button)
+
+    async def choose_profession(self, key: str, interaction: discord.Interaction):
+        panels = load_professions(self.guild_id)["panels"]
+        if OVERVIEW not in panels:
+            await interaction.response.edit_message(
+                content="This profession directory has been disabled.", view=None,
+            )
+            return
+        view = ProfessionRecipeView(self.guild_id, self.owner_id, key, self.choices)
+        await interaction.response.edit_message(content=None, embed=view.embed(), view=view, allowed_mentions=NO_PINGS)
+        self.switch_view(interaction, view)
+
+
+class ProfessionRecipeView(PrivateProfessionView):
+    def __init__(self, guild_id: int, owner_id: int, profession: str, choices: list[str]):
+        super().__init__(guild_id, owner_id)
+        self.profession = profession
+        self.choices = choices
+        self.page = 0
+        self.query = ""
+        self.pending: dict[str, bool] = {}
+        self.rebuild()
+
     def rebuild(self):
         for item in list(self.children):
             if isinstance(item, discord.ui.Select):
@@ -121,15 +198,8 @@ class ProfessionRecipeView(discord.ui.View):
         self.page = min(self.page, self.last_page)
         start = self.page * PAGE_SIZE
         self.visible = matches[start:start + PAGE_SIZE]
-        if len(self.choices) > 1:
-            select = discord.ui.Select(
-                row=0, placeholder="Choose a profession",
-                options=[discord.SelectOption(label=PROFESSION_NAMES[key], value=key, default=key == self.profession)
-                         for key in self.choices],
-            )
-            select.callback = self.choose_profession
-            self.profession_select = select
-            self.add_item(select)
+        if len(self.choices) <= 1:
+            self.remove_item(self.back_to_professions)
         if self.visible and self.available:
             select = discord.ui.Select(
                 row=1, placeholder="Select the recipes you can craft",
@@ -180,7 +250,8 @@ class ProfessionRecipeView(discord.ui.View):
         else:
             lines.append("No recipes match your search.")
         embed = discord.Embed(
-            title=PANEL_NAMES[self.profession], description="\n".join([*lines, *details]),
+            title=f"{PROFESSION_ICONS[self.profession]} {PANEL_NAMES[self.profession]}",
+            description="\n".join([*lines, *details]),
             color=discord.Color.purple(),
         )
         if self.last_page:
@@ -195,13 +266,14 @@ class ProfessionRecipeView(discord.ui.View):
             await interaction.response.edit_message(embed=self.embed(status), view=self, allowed_mentions=NO_PINGS)
         self.reset_idle_timer(interaction)
 
-    async def choose_profession(self, interaction: discord.Interaction):
-        target = self.profession_select.values[0]
-        if target != self.profession and self.pending:
+    @discord.ui.button(label="Back to Professions", row=2)
+    async def back_to_professions(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.pending:
             await self.redraw(interaction, "Save your changes before switching professions.")
             return
-        self.profession, self.query, self.page = target, "", 0
-        await self.redraw(interaction)
+        view = ProfessionPickerView(self.guild_id, self.owner_id, self.choices)
+        await interaction.response.edit_message(content=view.prompt, embed=None, view=view, allowed_mentions=NO_PINGS)
+        self.switch_view(interaction, view)
 
     async def choose_recipes(self, interaction: discord.Interaction):
         selected = set(self.recipe_select.values)

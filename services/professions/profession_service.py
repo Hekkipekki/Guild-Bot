@@ -3,6 +3,7 @@ from collections import defaultdict
 from functools import partial
 import json
 from pathlib import Path
+from urllib.parse import quote
 
 import discord
 
@@ -12,6 +13,8 @@ from services.panels.permanent_panel_service import PermanentPanelDefinition, en
 
 OVERVIEW = "overview"
 CATALOG = json.loads(Path(__file__).with_name("forever_recipes.json").read_text(encoding="utf-8"))
+WOWHEAD_RECIPE_LINKS = json.loads(Path(__file__).with_name("wowhead_recipe_links.json").read_text(encoding="utf-8"))
+WOWHEAD_FOREVER = "https://www.wowhead.com/forever"
 PROFESSION_NAMES = {key: profession["name"] for key, profession in CATALOG.items()}
 PANEL_NAMES = {OVERVIEW: "Professions Overview", **PROFESSION_NAMES}
 _refresh_locks = defaultdict(asyncio.Lock)
@@ -61,19 +64,23 @@ def change_recipes(guild_id: int, profession: str, user_id: int, changes: dict[s
     return changed
 
 
-def recipe_line(recipe: str, contacts: list[str], limit: int = 6) -> str:
+def recipe_line(recipe: str, contacts: list[str], limit: int = 6, *, link: bool = False) -> str:
     names = " ".join(f"<@{member}>" for member in contacts[:limit])
     if len(contacts) > limit:
         names += f" +{len(contacts) - limit} more"
-    return f"**{discord.utils.escape_markdown(recipe)}** · {names or 'No crafter listed'}"
+    label = discord.utils.escape_markdown(recipe)
+    if link:
+        target = WOWHEAD_RECIPE_LINKS.get(recipe, f"search?q={quote(recipe, safe='')}")
+        label = f"[{label}]({WOWHEAD_FOREVER}/{target})"
+    return f"**{label}** · {names or 'No crafter listed'}"
 
 
-def _recipe_groups(profession: str, recipes: dict) -> dict[str, list[str]]:
+def _recipe_groups(profession: str, recipes: dict, *, link: bool = False) -> dict[str, list[str]]:
     categories = defaultdict(list)
     for recipe, category in sorted(CATALOG[profession]["recipes"].items(), key=lambda item: item[0].casefold()):
         contacts = recipes.get(recipe)
         if contacts:
-            categories[category].append(recipe_line(recipe, contacts, limit=4))
+            categories[category].append(recipe_line(recipe, contacts, limit=4, link=link))
     return categories
 
 
@@ -102,7 +109,7 @@ def build_overview_pages(data: dict) -> list[str]:
     panels = data["panels"]
     directory = data["recipes"]
     for key, name in PROFESSION_NAMES.items():
-        groups = _recipe_groups(key, directory.get(key, {}))
+        groups = _recipe_groups(key, directory.get(key, {}), link=True)
         if not groups and key not in panels:
             continue
         heading = f"## {name}"
@@ -170,10 +177,10 @@ async def _refresh_profession_overview(guild, *, bump: bool = False) -> tuple[bo
             if not bump and index < len(old_pages) and not new_messages:
                 message = await _fetch_panel_message(channel, old_pages[index])
             if message is None:
-                message = await channel.send(content, allowed_mentions=mentions)
+                message = await channel.send(content, allowed_mentions=mentions, suppress_embeds=True)
                 new_messages.append(message.id)
             else:
-                await message.edit(content=content, embed=None, view=None, allowed_mentions=mentions)
+                await message.edit(content=content, embed=None, view=None, allowed_mentions=mentions, suppress=True)
             overview.append(message)
 
         if not overview[0].pinned:

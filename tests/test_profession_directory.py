@@ -16,10 +16,16 @@ from services.professions.profession_service import (
     change_recipes,
     configure_profession,
     load_professions,
+    recipe_line,
     refresh_professions,
 )
 from services.professions.recipe_matching import match_recipes, split_recipe_list
-from views.professions.profession_view import ProfessionPublicView, ProfessionRecipeView, RecipeSearchModal
+from views.professions.profession_view import (
+    ProfessionPickerView,
+    ProfessionPublicView,
+    ProfessionRecipeView,
+    RecipeSearchModal,
+)
 from views.professions.recipe_match_view import RecipeMatchSelect, RecipeMatchView
 
 
@@ -64,9 +70,11 @@ class ProfessionDirectoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn(f"**{recipe}** · <@42> <@43>", profession_payload["embed"].description)
         self.assertTrue(profession_payload["view"].is_persistent())
         overview_payload = overview_messages[200].edit.await_args.kwargs
-        self.assertIn(f"**{recipe}** · <@42> <@43>", overview_payload["content"])
+        self.assertIn(f"**[{recipe}](https://www.wowhead.com/forever/spell=17636)** · <@42> <@43>",
+                      overview_payload["content"])
         self.assertIsNone(overview_payload["embed"])
         self.assertIsNone(overview_payload["view"])
+        self.assertTrue(overview_payload["suppress"])
         for payload in (profession_payload, overview_payload):
             self.assertEqual(payload["allowed_mentions"].to_dict(), {"parse": []})
 
@@ -93,10 +101,29 @@ class ProfessionDirectoryTests(unittest.IsolatedAsyncioTestCase):
         guild = SimpleNamespace(id=9, name="Test Guild", get_channel=Mock(return_value=channel))
         await configure_profession(None, guild, OVERVIEW, 20)
         interaction = SimpleNamespace(guild_id=9, user=SimpleNamespace(id=42), message=messages[201],
-                                      response=SimpleNamespace(send_message=AsyncMock()))
+                                      response=SimpleNamespace(send_message=AsyncMock(), edit_message=AsyncMock()))
         await ProfessionPublicView(OVERVIEW).open_recipes(interaction)
         view = interaction.response.send_message.await_args.kwargs["view"]
-        self.assertEqual(set(view.choices), set(CATALOG))
+        self.assertIsInstance(view, ProfessionPickerView)
+        self.assertTrue(interaction.response.send_message.await_args.kwargs["ephemeral"])
+        self.assertEqual(len(view.children), len(CATALOG))
+        self.assertTrue(all(isinstance(button, discord.ui.Button) and button.emoji for button in view.children))
+        self.assertEqual([len(row["components"]) for row in view.to_components()], [5, 5, 3])
+        first_timer = view._idle_task
+        alchemy = next(button for button in view.children if button.label == "Alchemy")
+        await alchemy.callback(interaction)
+        await asyncio.gather(first_timer, return_exceptions=True)
+        self.assertTrue(first_timer.cancelled())
+        payload = interaction.response.edit_message.await_args.kwargs
+        recipes = payload["view"]
+        self.assertIsInstance(recipes, ProfessionRecipeView)
+        self.assertEqual(recipes.profession, "alchemy")
+        self.assertIn(str(alchemy.emoji), payload["embed"].title)
+        self.assertEqual([item for item in recipes.children if isinstance(item, discord.ui.Select)],
+                         [recipes.recipe_select])
+        self.assertIsNotNone(recipes._idle_task)
+        await recipes.back_to_professions.callback(interaction)
+        self.assertIsInstance(interaction.response.edit_message.await_args.kwargs["view"], ProfessionPickerView)
 
         self.assertEqual(change_recipes(9, "alchemy", 42, {"Flask of Distilled Wisdom": True}), 1)
         self.assertEqual(change_recipes(9, "tailoring", 42, {"Mooncloth Boots": True}), 1)
@@ -104,7 +131,8 @@ class ProfessionDirectoryTests(unittest.IsolatedAsyncioTestCase):
         text = messages[200].edit.await_args.kwargs["content"]
         self.assertIn("## Alchemy", text)
         self.assertIn("## Tailoring", text)
-        self.assertIn("**Mooncloth Boots** · <@42>", text)
+        self.assertIn("**[Mooncloth Boots](https://www.wowhead.com/forever/spell=19435)** · <@42>", text)
+        self.assertTrue(channel.send.await_args_list[0].kwargs["suppress_embeds"])
         self.assertEqual(channel.send.await_count, 2)
 
         await bump_profession_overview(guild, 999)
@@ -141,7 +169,13 @@ class ProfessionDirectoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreater(len(pages), 1)
         self.assertTrue(all(len(page) <= 2000 and "Tailoring" in page for page in pages))
         for name in names:
-            self.assertIn(f"**{name}** · <@42>", "\n".join(pages))
+            self.assertIn(recipe_line(name, ["42"], link=True), "\n".join(pages))
+
+    def test_unmapped_recipe_links_to_its_exact_wowhead_forever_search(self):
+        self.assertEqual(
+            recipe_line("Mage's Recipe (Test)", ["42"], link=True),
+            "**[Mage's Recipe (Test)](https://www.wowhead.com/forever/search?q=Mage%27s%20Recipe%20%28Test%29)** · <@42>",
+        )
 
     def test_catalog_covers_requested_specializations_and_gear_guide_additions(self):
         self.assertTrue({"alchemy", "armorsmith", "weaponsmith", "axesmith", "hammersmith", "swordsmith",
