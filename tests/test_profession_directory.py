@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, Mock, PropertyMock, patch
 import discord
 
 from cogs.guild_admin import GuildAdminCommands
+from services.professions.profession_icons import sync_profession_icons
 from services.professions.profession_service import (
     CATALOG,
     OVERVIEW,
@@ -107,14 +108,16 @@ class ProfessionDirectoryTests(unittest.IsolatedAsyncioTestCase):
         guild = SimpleNamespace(id=9, name="Test Guild", get_channel=Mock(return_value=channel))
         await configure_profession(None, guild, OVERVIEW, 20)
         interaction = SimpleNamespace(guild_id=9, user=SimpleNamespace(id=42), message=messages[201],
-                                      response=SimpleNamespace(send_message=AsyncMock(), edit_message=AsyncMock()))
+                                      response=SimpleNamespace(send_message=AsyncMock(), edit_message=AsyncMock(),
+                                                               is_done=Mock(return_value=False)))
         await ProfessionPublicView(OVERVIEW).open_recipes(interaction)
         view = interaction.response.send_message.await_args.kwargs["view"]
         self.assertIsInstance(view, ProfessionPickerView)
         self.assertTrue(interaction.response.send_message.await_args.kwargs["ephemeral"])
-        self.assertEqual(len(view.children), len(CATALOG))
+        self.assertEqual([button.label for button in view.children],
+                         ["Alchemy", "Enchanting", "Blacksmithing", "Leatherworking", "Tailoring"])
         self.assertTrue(all(isinstance(button, discord.ui.Button) and button.emoji for button in view.children))
-        self.assertEqual([len(row["components"]) for row in view.to_components()], [5, 5, 3])
+        self.assertEqual([len(row["components"]) for row in view.to_components()], [5])
         first_timer = view._idle_task
         alchemy = next(button for button in view.children if button.label == "Alchemy")
         await alchemy.callback(interaction)
@@ -125,9 +128,17 @@ class ProfessionDirectoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(recipes, ProfessionRecipeView)
         self.assertEqual(recipes.profession, "alchemy")
         self.assertIn(str(alchemy.emoji), payload["embed"].title)
+        self.assertFalse(any(isinstance(item, discord.ui.Select) for item in recipes.children))
+        self.assertEqual([item.label for item in recipes.children if item.style == discord.ButtonStyle.primary][:5],
+                         ["Elixirs", "Flasks", "Potions", "Transmutes", "Other"])
+        flasks = next(item for item in recipes.children if item.label == "Flasks")
+        await flasks.callback(interaction)
         self.assertEqual([item for item in recipes.children if isinstance(item, discord.ui.Select)],
                          [recipes.recipe_select])
+        self.assertEqual(len(recipes.visible), 9)
+        self.assertTrue(all(recipes.recipes[name] == "Flasks" for name in recipes.visible))
         self.assertIsNotNone(recipes._idle_task)
+        await recipes.back_to_categories.callback(interaction)
         await recipes.back_to_professions.callback(interaction)
         self.assertIsInstance(interaction.response.edit_message.await_args.kwargs["view"], ProfessionPickerView)
 
@@ -150,6 +161,62 @@ class ProfessionDirectoryTests(unittest.IsolatedAsyncioTestCase):
         messages[200].delete.assert_awaited_once()
         messages[201].delete.assert_awaited_once()
         messages[202].pin.assert_awaited_once()
+
+    async def test_blacksmithing_search_and_save_span_all_specializations(self):
+        root = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch("data.guild_data.GUILDS_ROOT", Path(root)))
+        channel, messages = _channel(200)
+        guild = SimpleNamespace(id=9, get_channel=Mock(return_value=channel))
+        await configure_profession(None, guild, OVERVIEW, 20)
+        view = ProfessionRecipeView(9, 42, "blacksmithing", overview=True)
+        interaction = SimpleNamespace(
+            guild_id=9, guild=guild, user=SimpleNamespace(id=42), client=Mock(),
+            response=SimpleNamespace(
+                send_modal=AsyncMock(), defer=AsyncMock(), edit_message=AsyncMock(), is_done=Mock(return_value=False),
+            ),
+            edit_original_response=AsyncMock(),
+        )
+        self.assertEqual([item.label for item in view.children[:6]],
+                         ["General", "Armorsmith", "Weaponsmith", "Axesmith", "Hammersmith", "Swordsmith"])
+        await view.children[1].callback(interaction)
+        self.assertEqual(set(view.visible), set(CATALOG["armorsmith"]["recipes"]))
+        await view.search.callback(interaction)
+        modal = interaction.response.send_modal.await_args.args[0]
+        with patch.object(type(modal.keyword), "value", new_callable=PropertyMock, return_value="Dark Iron"):
+            await modal.on_submit(interaction)
+        claims = ["Dark Iron Helm", "Dark Iron Sunderer", "Dark Iron Destroyer", "Dark Iron Reaver"]
+        self.assertTrue(set(claims) <= set(view.visible))
+        self.assertNotIn("Flask of Distilled Wisdom", view.recipes)
+        with patch.object(discord.ui.Select, "values", new_callable=PropertyMock, return_value=claims):
+            await view.recipe_select.callback(interaction)
+        self.assertEqual(load_professions(9)["recipes"], {})
+        interaction.response.is_done.return_value = True
+        await view.save.callback(interaction)
+        self.assertEqual(load_professions(9)["recipes"], {
+            "armorsmith": {"Dark Iron Helm": ["42"]},
+            "weaponsmith": {"Dark Iron Sunderer": ["42"]},
+            "axesmith": {"Dark Iron Destroyer": ["42"]},
+            "swordsmith": {"Dark Iron Reaver": ["42"]},
+        })
+        messages[200].edit.assert_awaited_once()
+
+    async def test_official_pack_icons_are_reused_or_uploaded_once_and_used_on_buttons(self):
+        existing = discord.PartialEmoji(name="forever_alchemy", id=10)
+
+        async def create_emoji(*, name, image):
+            self.assertTrue(image.startswith(b"\x89PNG\r\n\x1a\n"))
+            return discord.PartialEmoji(name=name, id=len(image))
+
+        client = SimpleNamespace(fetch_application_emojis=AsyncMock(return_value=[existing]),
+                                 create_application_emoji=AsyncMock(side_effect=create_emoji))
+        with patch("services.professions.profession_icons._icons", {}):
+            await sync_profession_icons(client)
+            await sync_profession_icons(client)
+            picker = ProfessionPickerView(9, 42)
+            self.assertEqual(picker.children[0].emoji.id, existing.id)
+            self.assertTrue(all(button.emoji.id is not None for button in picker.children))
+        client.fetch_application_emojis.assert_awaited_once()
+        self.assertEqual(client.create_application_emoji.await_count, 4)
 
     async def test_member_messages_coalesce_into_one_overview_bump(self):
         cog = GuildAdminCommands(None)
@@ -247,7 +314,9 @@ class ProfessionDirectoryTests(unittest.IsolatedAsyncioTestCase):
                                 new=AsyncMock(return_value=(True, "posted"))))
         guild = SimpleNamespace(id=9)
         await configure_profession(None, guild, "alchemy", 10)
-        view = ProfessionRecipeView(9, 42, "alchemy", ["alchemy"])
+        view = ProfessionRecipeView(9, 42, "alchemy")
+        view.category = "Potions"
+        view.rebuild()
         self.assertIn(view.next_page, view.children)
         view.query = "flask"
         view.rebuild()
@@ -271,7 +340,7 @@ class ProfessionDirectoryTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn(name, embed.description)
 
     async def test_search_and_review_extend_the_same_idle_timer(self):
-        view = ProfessionRecipeView(9, 42, "alchemy", ["alchemy"])
+        view = ProfessionRecipeView(9, 42, "alchemy")
         original = SimpleNamespace(delete_original_response=AsyncMock())
         interaction = SimpleNamespace(
             guild_id=9, user=SimpleNamespace(id=42), delete_original_response=AsyncMock(),
@@ -324,7 +393,7 @@ class ProfessionDirectoryTests(unittest.IsolatedAsyncioTestCase):
                                 new=AsyncMock(return_value=(True, "posted"))))
         guild = SimpleNamespace(id=9)
         await configure_profession(None, guild, "alchemy", 10)
-        parent = ProfessionRecipeView(9, 42, "alchemy", ["alchemy"])
+        parent = ProfessionRecipeView(9, 42, "alchemy")
         interaction = SimpleNamespace(
             guild_id=9, guild=guild, user=SimpleNamespace(id=42), client=Mock(),
             response=SimpleNamespace(

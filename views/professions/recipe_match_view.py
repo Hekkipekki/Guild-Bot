@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING
 
 import discord
 
-from services.professions.profession_service import CATALOG, PROFESSION_NAMES
+from services.professions.profession_service import PROFESSION_NAMES
 from services.professions.recipe_matching import RecipeMatch, match_recipes, split_recipe_list
 
 if TYPE_CHECKING:
@@ -19,7 +19,7 @@ class RecipeListModal(discord.ui.Modal, title="Add recipes by name"):
     names = discord.ui.TextInput(
         label=f"Recipe names (up to {_BATCH_LIMIT})",
         style=discord.TextStyle.paragraph,
-        placeholder="Flask of Distilled Wisdom\nMajor Mana Potion\nOne recipe per line, or separate with commas.",
+        placeholder="Paste recipe names, one per line or separated by commas.",
         max_length=2000,
     )
 
@@ -32,7 +32,7 @@ class RecipeListModal(discord.ui.Modal, title="Add recipes by name"):
     async def on_submit(self, interaction: discord.Interaction):
         if not await self.recipe_view.interaction_check(interaction):
             return
-        recipes = CATALOG[self.recipe_view.profession]["recipes"]
+        recipes = self.recipe_view.recipes
         typed = split_recipe_list(self.names.value, recipes)
         if not 1 <= len(typed) <= _BATCH_LIMIT:
             await interaction.response.send_message(

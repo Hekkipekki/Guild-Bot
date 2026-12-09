@@ -12,6 +12,7 @@ from services.comp.comp_message_service import build_posted_comp_message
 from services.guild.guild_settings_service import sync_guild_identity
 from services.panels.panel_registry import get_permanent_panels
 from services.panels.permanent_panel_service import ensure_permanent_panel
+from services.professions.profession_icons import sync_profession_icons
 from services.professions.profession_service import PANEL_NAMES, restore_profession_overview
 from views.professions.profession_view import ProfessionPublicView
 from views.signup.comp.comp_message_view import CompMessageView
@@ -231,6 +232,7 @@ async def on_guild_join(guild: discord.Guild):
 @bot.event
 async def on_ready():
     existing_signups = _register_persistent_views()
+    await sync_profession_icons(bot)
     await _sync_application_commands()
     await _sync_guild_names()
     await _ensure_permanent_panels()

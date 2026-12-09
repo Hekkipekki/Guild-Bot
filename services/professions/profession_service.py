@@ -17,10 +17,10 @@ WOWHEAD_RECIPE_LINKS = json.loads(Path(__file__).with_name("wowhead_recipe_links
 WOWHEAD_FOREVER = "https://www.wowhead.com/forever"
 PROFESSION_NAMES = {key: profession["name"] for key, profession in CATALOG.items()}
 PANEL_NAMES = {OVERVIEW: "Professions Overview", **PROFESSION_NAMES}
-OVERVIEW_PROFESSIONS = {
+PROFESSION_GROUPS = {
     "alchemy": (),
-    "blacksmithing": ("armorsmith", "weaponsmith", "axesmith", "hammersmith", "swordsmith"),
     "enchanting": (),
+    "blacksmithing": ("armorsmith", "weaponsmith", "axesmith", "hammersmith", "swordsmith"),
     "leatherworking": ("dragonscale", "elemental", "tribal"),
     "tailoring": (),
 }
@@ -47,27 +47,32 @@ def overview_channel_id(guild_id: int) -> int | None:
 
 
 def change_recipes(guild_id: int, profession: str, user_id: int, changes: dict[str, bool]) -> int:
+    return change_recipe_groups(guild_id, user_id, {profession: changes})
+
+
+def change_recipe_groups(guild_id: int, user_id: int, changes_by_profession: dict[str, dict[str, bool]]) -> int:
     data = load_professions(guild_id)
-    if profession not in available_professions(data["panels"]):
+    if not changes_by_profession.keys() <= set(available_professions(data["panels"])):
         raise ValueError("This profession is no longer available in the server's directory.")
 
-    recipes = data["recipes"].setdefault(profession, {})
     member = str(user_id)
     changed = 0
-    for recipe, selected in changes.items():
-        if recipe not in CATALOG[profession]["recipes"]:
-            continue
-        contacts = recipes.get(recipe, [])
-        if selected and member not in contacts:
-            recipes[recipe] = [*contacts, member]
-            changed += 1
-        elif not selected and member in contacts:
-            contacts = [contact for contact in contacts if contact != member]
-            if contacts:
-                recipes[recipe] = contacts
-            else:
-                del recipes[recipe]
-            changed += 1
+    for profession, changes in changes_by_profession.items():
+        recipes = data["recipes"].setdefault(profession, {})
+        for recipe, selected in changes.items():
+            if recipe not in CATALOG[profession]["recipes"]:
+                continue
+            contacts = recipes.get(recipe, [])
+            if selected and member not in contacts:
+                recipes[recipe] = [*contacts, member]
+                changed += 1
+            elif not selected and member in contacts:
+                contacts = [contact for contact in contacts if contact != member]
+                if contacts:
+                    recipes[recipe] = contacts
+                else:
+                    del recipes[recipe]
+                changed += 1
     if changed:
         _save(guild_id, data)
     return changed
@@ -116,7 +121,7 @@ def build_profession_embed(guild_id: int, key: str) -> discord.Embed:
 def _overview_sections(data: dict):
     panels = data["panels"]
     directory = data["recipes"]
-    for key, specializations in OVERVIEW_PROFESSIONS.items():
+    for key, specializations in PROFESSION_GROUPS.items():
         blocks = []
         for category, lines in _recipe_groups(key, directory.get(key, {}), link=True).items():
             label = "General" if category in ("General plans", "General patterns") else category
@@ -339,11 +344,11 @@ def get_profession_panels(guild_id: int) -> tuple[PermanentPanelDefinition, ...]
     return tuple(profession_panel(key) for key in PROFESSION_NAMES if key in panels)
 
 
-async def refresh_professions(bot, guild, profession: str) -> list[str]:
+async def refresh_professions(bot, guild, *professions: str) -> list[str]:
     errors = []
     async with _refresh_locks[guild.id]:
         panels = load_professions(guild.id)["panels"]
-        keys = (OVERVIEW,) if profession == OVERVIEW else (profession, OVERVIEW)
+        keys = dict.fromkeys((*professions, OVERVIEW))
         for key in keys:
             if key in panels:
                 if key == OVERVIEW:
