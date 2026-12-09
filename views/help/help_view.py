@@ -85,9 +85,7 @@ def build_raid_help_embed() -> discord.Embed:
             "Open raid controls with the **⚙️** below the signup.\n"
             "• Edit raid\n"
             "• Build comp\n"
-            "• Open the roster from the posted comp.
-
-"
+            "• Open the roster from the posted comp.\n\n"
 
             "💡 *All raid information can be edited later in Raid Control.*"
         ),
