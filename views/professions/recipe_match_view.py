@@ -1,0 +1,146 @@
+from typing import TYPE_CHECKING
+
+import discord
+
+from services.professions.profession_service import CATALOG, PROFESSION_NAMES
+from services.professions.recipe_matching import RecipeMatch, match_recipes, split_recipe_list
+
+if TYPE_CHECKING:
+    from views.professions.profession_view import ProfessionRecipeView
+
+
+_REVIEW_PAGE_SIZE = 4
+_BATCH_LIMIT = 24
+_SKIP = "__skip__"
+_NO_PINGS = discord.AllowedMentions.none()
+
+
+class RecipeListModal(discord.ui.Modal, title="Add recipes by name"):
+    names = discord.ui.TextInput(
+        label=f"Recipe names (up to {_BATCH_LIMIT})",
+        style=discord.TextStyle.paragraph,
+        placeholder="Flask of Distilled Wisdom\nMajor Mana Potion\nOne recipe per line, or separate with commas.",
+        max_length=2000,
+    )
+
+    def __init__(self, recipe_view: "ProfessionRecipeView", text: str = ""):
+        super().__init__()
+        self.recipe_view = recipe_view
+        if text:
+            self.names.default = text
+
+    async def on_submit(self, interaction: discord.Interaction):
+        recipes = CATALOG[self.recipe_view.profession]["recipes"]
+        typed = split_recipe_list(self.names.value, recipes)
+        if not 1 <= len(typed) <= _BATCH_LIMIT:
+            await interaction.response.send_message(
+                f"Enter between 1 and {_BATCH_LIMIT} distinct recipe names.", ephemeral=True,
+            )
+            return
+        await interaction.response.defer()
+        view = RecipeMatchView(self.recipe_view, self.names.value, match_recipes(typed, recipes))
+        await interaction.edit_original_response(embed=view.embed(), view=view, allowed_mentions=_NO_PINGS)
+
+
+class RecipeMatchSelect(discord.ui.Select):
+    def __init__(self, match: RecipeMatch, selected: str | None, index: int, row: int):
+        super().__init__(
+            placeholder=match.typed[:100],
+            options=[
+                discord.SelectOption(label=name, value=name, default=name == selected)
+                for name in match.candidates
+            ] + [discord.SelectOption(label="Skip this recipe", value=_SKIP, default=selected is None)],
+            row=row,
+        )
+        self.index = index
+
+    async def callback(self, interaction: discord.Interaction):
+        view = self.view
+        selected = self.values[0]
+        view.selected[self.index] = None if selected == _SKIP else selected
+        await view.redraw(interaction)
+
+
+class RecipeMatchView(discord.ui.View):
+    def __init__(self, recipe_view: "ProfessionRecipeView", text: str, matches: list[RecipeMatch]):
+        super().__init__(timeout=600)
+        self.recipe_view = recipe_view
+        self.text = text
+        self.matches = matches
+        self.selected = [match.suggested for match in matches]
+        self.page = 0
+        self.last_page = (len(matches) - 1) // _REVIEW_PAGE_SIZE
+        self.rebuild()
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        return await self.recipe_view.interaction_check(interaction)
+
+    def page_indexes(self) -> range:
+        start = self.page * _REVIEW_PAGE_SIZE
+        return range(start, min(start + _REVIEW_PAGE_SIZE, len(self.matches)))
+
+    def rebuild(self):
+        for item in list(self.children):
+            if isinstance(item, RecipeMatchSelect):
+                self.remove_item(item)
+        for row, index in enumerate(self.page_indexes()):
+            match = self.matches[index]
+            if match.candidates:
+                self.add_item(RecipeMatchSelect(match, self.selected[index], index, row))
+        self.previous.disabled = self.page == 0
+        self.next_page.disabled = self.page == self.last_page
+        self.use_matches.disabled = not any(self.selected)
+
+    def embed(self) -> discord.Embed:
+        profession = PROFESSION_NAMES[self.recipe_view.profession]
+        lines = [
+            "Check the suggestions, choose a different match, or skip a recipe. "
+            "**Use Matches** adds selections from every page to the pending changes."
+        ]
+        for index in self.page_indexes():
+            match = self.matches[index]
+            typed = discord.utils.escape_markdown(match.typed[:100])
+            if self.selected[index]:
+                result = discord.utils.escape_markdown(self.selected[index])
+            elif match.candidates:
+                result = "Skipped" if match.suggested else "Choose a match or skip"
+            else:
+                result = "No close match. Use **Edit List** to try another name."
+            lines.append(f"**{typed}** → {result}")
+        embed = discord.Embed(title=f"Review recipe matches · {profession}",
+                              description="\n\n".join(lines), color=discord.Color.purple())
+        selected_count = sum(name is not None for name in self.selected)
+        embed.set_footer(text=f"Page {self.page + 1} of {self.last_page + 1} · {selected_count} selected")
+        return embed
+
+    async def redraw(self, interaction: discord.Interaction):
+        self.rebuild()
+        await interaction.response.edit_message(embed=self.embed(), view=self, allowed_mentions=_NO_PINGS)
+
+    @discord.ui.button(label="Previous", row=4)
+    async def previous(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.page = max(0, self.page - 1)
+        await self.redraw(interaction)
+
+    @discord.ui.button(label="Next", row=4)
+    async def next_page(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.page = min(self.last_page, self.page + 1)
+        await self.redraw(interaction)
+
+    @discord.ui.button(label="Edit List", row=4)
+    async def edit_list(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_modal(RecipeListModal(self.recipe_view, self.text))
+
+    @discord.ui.button(label="Back", row=4)
+    async def back(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await self.recipe_view.redraw(interaction)
+
+    @discord.ui.button(label="Use Matches", style=discord.ButtonStyle.primary, row=4)
+    async def use_matches(self, interaction: discord.Interaction, button: discord.ui.Button):
+        selected = {name for name in self.selected if name is not None}
+        self.recipe_view.stage_recipe_additions(selected)
+        status = (
+            "Click **Save Changes** to update your listings."
+            if self.recipe_view.pending else "You're already listed for the selected recipes."
+        )
+        await self.recipe_view.redraw(interaction, status)

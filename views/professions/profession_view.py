@@ -11,6 +11,8 @@ from services.professions.profession_service import (
     recipe_line,
     refresh_professions,
 )
+from services.professions.recipe_matching import match_recipes
+from views.professions.recipe_match_view import RecipeListModal
 
 
 PAGE_SIZE = 8
@@ -81,6 +83,8 @@ class ProfessionRecipeView(discord.ui.View):
         query = self.query.casefold()
         matches = [name for name, category in sorted(recipes.items(), key=lambda item: (item[1], item[0].casefold()))
                    if query in name.casefold() or query in category.casefold()]
+        if query and not matches:
+            matches = list(match_recipes([self.query], recipes)[0].candidates)
         self.last_page = max(0, (len(matches) - 1) // PAGE_SIZE)
         start = self.page * PAGE_SIZE
         self.visible = matches[start:start + PAGE_SIZE]
@@ -106,11 +110,13 @@ class ProfessionRecipeView(discord.ui.View):
             self.add_item(select)
         self.previous.disabled = self.page == 0
         self.next_page.disabled = self.page >= self.last_page
+        self.add_by_name.disabled = not self.available
         self.save.disabled = not self.pending or not self.available
 
     def embed(self, status: str = "") -> discord.Embed:
         lines = [
-            "Select recipes you can craft, then click **Save Changes**. Clear a selection to remove yourself.",
+            "Select recipes or choose **Add by Name** to paste a list. Click **Save Changes** to update your listings.",
+            "Clear a recipe selection to remove yourself.",
             "The guild directory shows your Discord profile beside the recipes you list.",
         ]
         if self.query:
@@ -156,6 +162,14 @@ class ProfessionRecipeView(discord.ui.View):
                 self.pending[name] = will_list
         await self.redraw(interaction)
 
+    def stage_recipe_additions(self, names: set[str]) -> None:
+        contacts = load_professions(self.guild_id)["recipes"].get(self.profession, {})
+        for name in sorted(names):
+            if str(self.owner_id) in contacts.get(name, []):
+                self.pending.pop(name, None)
+            else:
+                self.pending[name] = True
+
     @discord.ui.button(label="Previous", row=2)
     async def previous(self, interaction: discord.Interaction, button: discord.ui.Button):
         self.page = max(0, self.page - 1)
@@ -169,6 +183,10 @@ class ProfessionRecipeView(discord.ui.View):
     @discord.ui.button(label="Search / Clear", row=2)
     async def search(self, interaction: discord.Interaction, button: discord.ui.Button):
         await interaction.response.send_modal(RecipeSearchModal(self))
+
+    @discord.ui.button(label="Add by Name", style=discord.ButtonStyle.primary, row=2)
+    async def add_by_name(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_modal(RecipeListModal(self))
 
     @discord.ui.button(label="Save Changes", style=discord.ButtonStyle.success, row=2)
     async def save(self, interaction: discord.Interaction, button: discord.ui.Button):
