@@ -691,7 +691,7 @@
   "Help panel closed.": "Hjälppanelen stängdes.",
   "Bring the consumables you'll need and double-check the raid date and time. If you can't make it, update your signup and let an officer or raid leader know.": "Ta med dina förbrukningsvaror och dubbelkolla raidens datum och tid. Om du får förhinder, uppdatera anmälan och meddela en officer eller raidledaren.",
   "Thanks for adding Guild Raid Bot to {0}!": "Tack för att du lade till Guild Raid Bot på {0}!",
-  "Before using the bot, a server administrator must configure it.\n\n⚙️ __**Setup**__\n**Run:** `/setup`\n\nThen configure:\n• **Scheduling Channel**\n• **Admins**\n• **Raid Teams** *(optional)*\n\n⚔️ __**Create raids**__\nAfter setup, use `/raid` to create raid signups.\n\n📖 __**Need help?**__\nUse `/help` to open the help panel.": "En serveradministratör börjar med `/setup` och väljer språk, schemaläggningskanal, raidadministratörer och eventuella raidlag.\n\nAnvänd `/raid` för att skapa en raidanmälan och `/help` för att öppna hjälpen.",
+  "Before using the bot, a server administrator must configure it.\n\n⚙️ __**Setup**__\n**Run:** `/setup`\n\nThen configure:\n• **Scheduling Channel** *(optional)*\n• **Admins**\n• **Raid Teams** *(optional)*\n• **Professions** *(optional)*\n\n⚔️ __**Create raids**__\nAfter setup, use `/raid` to create raid signups.\n\n📖 __**Need help?**__\nUse `/help` to open the help panel.": "En serveradministratör börjar med `/setup` och väljer språk och raidadministratörer. Schemaläggningskanal, raidlag och yrken är valfria.\n\nAnvänd `/raid` för att skapa en raidanmälan och `/help` för att öppna hjälpen.",
   "Guild Raid Bot setup": "Ställ in Guild Raid Bot",
   "Select a raid team…": "Välj ett raidlag…",
   "Select a text channel.": "Välj en textkanal.",

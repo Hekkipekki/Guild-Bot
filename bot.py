@@ -125,12 +125,13 @@ async def on_guild_join(guild: discord.Guild):
             "⚙️ __**Setup**__\n"
             "**Run:** `/setup`\n\n"
             "Then configure:\n"
-            "• **Scheduling Channel**\n"
+            "• **Scheduling Channel** *(optional)*\n"
             "• **Admins**\n"
-            "• **Raid Teams** *(optional)*\n\n"
+            "• **Raid Teams** *(optional)*\n"
+            "• **Professions** *(optional)*\n\n"
             "⚔️ __**Create raids**__\n"
             "After setup, use `/raid` to create raid signups.\n\n"
-            "📖 __**Need help?**\n"
+            "📖 __**Need help?**__\n"
             "Use `/help` to open the help panel."
         ),
         color=discord.Color.purple(),
