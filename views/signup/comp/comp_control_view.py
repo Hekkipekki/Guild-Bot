@@ -312,6 +312,30 @@ class CompPlayerPageButton(discord.ui.Button):
         await view.refresh_panel(interaction)
 
 
+class OpenRaidForgeEditorButton(discord.ui.Button):
+    def __init__(self):
+        super().__init__(label=tr("Edit groups in RaidForge"), style=discord.ButtonStyle.primary, row=3)
+
+    async def callback(self, interaction: discord.Interaction):
+        if not can_manage_raid_tools(interaction):
+            await _send_comp_control_error(interaction, tr("You do not have access to comp control."))
+            return
+
+        from services.comp.raidforge_sync import get_admin_edit_link
+
+        url = get_admin_edit_link(interaction.guild_id, self.view.raid_id)
+        if not url:
+            await _send_comp_control_error(interaction, tr("No RaidForge roster is available for this comp."))
+            return
+        await interaction.response.send_message(
+            tr("[Open the private RaidForge editor]({0})", url)
+            + "\n" + tr("Move the existing players, then click Sync to Discord. This private link expires after 30 minutes."),
+            ephemeral=True,
+            suppress_embeds=True,
+        )
+        asyncio.create_task(delete_interaction_after(interaction, RAID_CONTROL_AUTO_DELETE_SECONDS))
+
+
 class CompControlView(LocalizedView):
     def __init__(
         self,
@@ -348,6 +372,7 @@ class CompControlView(LocalizedView):
         self.add_item(OpenRaidSettingsButton())
         self.add_item(CloseCompControlButton())
         self.add_item(CancelCompButton())
+        self.add_item(OpenRaidForgeEditorButton())
         if last_page_offset:
             self.add_item(CompPlayerPageButton(
                 label=tr("Previous Players"),

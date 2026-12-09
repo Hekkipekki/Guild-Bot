@@ -12,6 +12,7 @@ from cogs.signup import SignupCommands
 from data.signup_store import load_signups, save_signups
 from services.comp.comp_control_service import cancel_posted_comp
 from services.comp.raidforge_export import build_raidforge_comp_url
+from services.comp.raidforge_sync import apply_raidforge_groups, get_admin_edit_link
 from services.raid.raid_message_cleanup import reconcile_deleted_raid_messages
 from services.signup.signup_template_service import build_fake_users
 from views.raid_builder.raid_builder_helpers import raid_description
@@ -75,6 +76,38 @@ class RaidMessagePolishTests(unittest.IsolatedAsyncioTestCase):
         users = load_signups(123)["1"]["users"]
         self.assertEqual(len(users), 26)
         self.assertEqual(users["100"]["name"], "Real")
+
+
+    async def test_admin_sync_updates_post_and_keeps_original_comp_link(self):
+        comp = {
+            "raid_type": "barrow_deeps",
+            "group_1": [["801", {"class": "Druid", "spec": "RestorationDruid", "role": "Healer", "name": "Herb"}]],
+            "group_2": [["802", {"class": "Warrior", "spec": "ProtectionWarrior", "role": "Tank", "name": "Guard"}]],
+        }
+        save_signups({"10": {"channel_id": 45, "comp_message_id": 90, "users": {"801": {"name": "Herb"}},
+                             "last_comp_data": comp}}, 123)
+        public_url = build_raidforge_comp_url({**comp, "raid_id": "10"})
+        private_url = get_admin_edit_link(123, "10")
+        self.assertTrue(private_url.startswith(public_url + "&discord="))
+        signup = load_signups(123)["10"]
+        message = SimpleNamespace(edit=AsyncMock())
+        channel = SimpleNamespace(guild=SimpleNamespace(id=123), fetch_message=AsyncMock(return_value=message))
+        bot = SimpleNamespace(get_channel=lambda channel_id: channel)
+        tank = {"id": "protection_warrior", "name": "Guard", "role": "tank"}
+        healer = {"id": "restoration_druid", "name": "Herb", "role": "heal"}
+        roster = {"v": 2, "size": 10, "slots": [tank, None, None, None, None, healer, None, None, None, None]}
+
+        invalid = {**roster, "slots": [None, *roster["slots"][1:]]}
+        self.assertEqual(await apply_raidforge_groups(bot, "10", signup, invalid), "changed")
+        message.edit.assert_not_awaited()
+        self.assertEqual(await apply_raidforge_groups(bot, "10", signup, roster), "updated")
+        message.edit.assert_awaited_once()
+        edit = message.edit.await_args.kwargs
+        self.assertTrue(next(field.value for field in edit["embed"].fields if field.name == "Group 1").endswith("Guard"))
+        self.assertEqual([item.url for item in edit["view"].children if item.url], [public_url])
+        saved = load_signups(123)["10"]
+        self.assertEqual(saved["last_comp_data"]["group_1"][0][0], "802")
+        self.assertEqual(saved["users"], signup["users"])
 
 
 class RaidPolishTests(unittest.TestCase):

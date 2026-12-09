@@ -43,7 +43,7 @@ class RaidControlLayoutTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_long_comp_link_is_visible_on_the_posted_embed(self):
         long_url = "https://raidforge-forever.netlify.app/#comp=" + "a" * 900
-        with patch("services.comp.comp_message_service.build_raidforge_comp_url", return_value=long_url):
+        with patch("services.comp.comp_message_service.posted_raidforge_url", return_value=long_url):
             embed, view = build_posted_comp_message("123", {
                 "raid_type": "onyxias_lair", "description": "x" * 4096,
             })

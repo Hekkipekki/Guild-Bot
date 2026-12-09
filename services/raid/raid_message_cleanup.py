@@ -7,6 +7,7 @@ REMINDER_MESSAGE_FIELDS = ("missing_reminder_message_id", "signed_reminder_messa
 def clear_posted_comp(signup: dict) -> None:
     signup["comp_message_id"] = None
     signup.pop("last_comp_data", None)
+    signup.pop("raidforge_edit", None)
     if signup.get("reminders_disabled_reason") == "comp_posted":
         signup.pop("reminders_disabled", None)
         signup.pop("reminders_disabled_reason", None)

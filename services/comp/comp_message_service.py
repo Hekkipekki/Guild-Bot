@@ -3,7 +3,7 @@ import discord
 from data.signup_store import load_signups, save_signups, find_message_signup
 from logic.embed.comp_embed import build_comp_embed
 from services.comp.comp_description import DEFAULT_COMP_DESCRIPTION, comp_description
-from services.comp.raidforge_export import build_raidforge_comp_url
+from services.comp.raidforge_export import posted_raidforge_url
 from services.raid.raid_message_cleanup import reconcile_deleted_raid_messages
 from views.signup.comp.comp_message_view import CompMessageView
 from utils.localization import tr
@@ -34,7 +34,7 @@ def _persist_comp_data(guild_id, raid_id, comp_message_id: int | None, comp_data
 def build_posted_comp_message(raid_id: str, comp_data: dict) -> tuple[discord.Embed, CompMessageView]:
     if comp_data.get("description") in (DEFAULT_COMP_DESCRIPTION, tr(DEFAULT_COMP_DESCRIPTION, language="sv")):
         comp_data = {**comp_data, "description": tr(DEFAULT_COMP_DESCRIPTION)}
-    link = build_raidforge_comp_url({**comp_data, "raid_id": raid_id})
+    link = posted_raidforge_url(raid_id, comp_data)
     if link and len(link) > 512:
         # Discord caps link button URLs at 512 characters.
         return build_comp_embed(comp_data, raidforge_url=link), CompMessageView(raid_id)

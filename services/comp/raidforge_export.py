@@ -43,3 +43,11 @@ def build_raidforge_comp_url(comp_data: dict) -> str | None:
     encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     compressed = base64.urlsafe_b64encode(gzip.compress(encoded, mtime=0)).decode("ascii").rstrip("=")
     return f"{RAIDFORGE_URL}#comp={compressed}"
+
+
+def posted_raidforge_url(raid_id: str, comp_data: dict) -> str | None:
+    current_url = build_raidforge_comp_url({**comp_data, "raid_id": raid_id})
+    original_url = comp_data.get("raidforge_original_url")
+    if original_url and comp_data.get("raidforge_synced_roster") == current_url:
+        return original_url
+    return current_url

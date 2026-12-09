@@ -32,6 +32,7 @@ EXTENSIONS = [
     "cogs.guild_admin",
     "cogs.raid_builder",
     "cogs.raid_lifecycle",
+    "cogs.raidforge_sync",
     "cogs.help",
     "cogs.scheduling",
 ]

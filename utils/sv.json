@@ -748,5 +748,9 @@
   "Every 7 Days": "Var sjunde dag",
   "Every 14 Days": "Var fjortonde dag",
   "Search": "Sök",
-  "Selected dates": "Valda datum"
+  "Selected dates": "Valda datum",
+  "Edit groups in RaidForge": "Redigera grupper i RaidForge",
+  "No RaidForge roster is available for this comp.": "Den här raidkompositionen har ingen grupplista i RaidForge.",
+  "[Open the private RaidForge editor]({0})": "[Öppna den privata redigeringsvyn i RaidForge]({0})",
+  "Move the existing players, then click Sync to Discord. This private link expires after 30 minutes.": "Flytta spelarna i grupperna och klicka sedan på Sync to Discord. Den privata länken upphör att gälla efter 30 minuter."
 }
