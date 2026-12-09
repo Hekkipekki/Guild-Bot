@@ -1,5 +1,7 @@
 import asyncio
 import discord
+
+from utils.localization import LocalizedView, tr
 import config
 
 from services.character.character_service import get_user_characters
@@ -58,7 +60,7 @@ class CharacterSelect(discord.ui.Select):
 
         options.append(
             discord.SelectOption(
-                label="Add Character",
+                label=tr("Add Character"),
                 value="add",
                 emoji="➕",
             )
@@ -66,15 +68,15 @@ class CharacterSelect(discord.ui.Select):
 
         options.append(
             discord.SelectOption(
-                label="Manage Characters",
+                label=tr("Manage Characters"),
                 value="manage",
                 emoji="⚙️",
             )
         )
 
-        placeholder = "Select your saved character"
+        placeholder = tr("Select your saved character")
         if filter_class:
-            placeholder = f"Select your {filter_class} character"
+            placeholder = tr("Select your {0} character", filter_class)
 
         super().__init__(
             placeholder=placeholder,
@@ -90,7 +92,7 @@ class CharacterSelect(discord.ui.Select):
         if value == "add":
             await safe_panel_edit(
                 interaction,
-                content="Choose a class to save as a character:",
+                content=tr("Choose a class to save as a character:"),
                 view=AddCharacterClassView(
                     self.guild_id,
                     interaction.user.id,
@@ -110,7 +112,7 @@ class CharacterSelect(discord.ui.Select):
         if value == "manage":
             await safe_panel_edit(
                 interaction,
-                content="Manage your saved characters:",
+                content=tr("Manage your saved characters:"),
                 view=ManageCharactersView(
                     self.guild_id,
                     interaction.user.id,
@@ -132,7 +134,7 @@ class CharacterSelect(discord.ui.Select):
         except ValueError:
             await safe_panel_edit(
                 interaction,
-                content="⚠ Invalid selection.",
+                content=tr("⚠ Invalid selection."),
                 view=CharacterView(
                     self.guild_id,
                     interaction.user.id,
@@ -151,7 +153,7 @@ class CharacterSelect(discord.ui.Select):
         if not (0 <= index < len(self.filtered_characters)):
             await safe_panel_edit(
                 interaction,
-                content="⚠ Character not found.",
+                content=tr("⚠ Character not found."),
                 view=CharacterView(
                     self.guild_id,
                     interaction.user.id,
@@ -182,7 +184,7 @@ class CharacterSelect(discord.ui.Select):
         if not ok:
             await safe_panel_edit(
                 interaction,
-                content="⚠ Raid signup no longer exists.",
+                content=tr("⚠ Raid signup no longer exists."),
                 view=None,
             )
 
@@ -200,7 +202,7 @@ class CharacterSelect(discord.ui.Select):
         )
 
 
-class CharacterView(discord.ui.View):
+class CharacterView(LocalizedView):
     def __init__(
         self,
         guild_id: int,

@@ -10,6 +10,7 @@ from logic.embed.summary_helpers import (
     build_time_fields,
     signup_count_text,
 )
+from utils.localization import tr
 
 
 def _class_icon(class_name: str) -> str:
@@ -53,7 +54,7 @@ def build_split_by_class_signup_embed(title: str, description: str, signup: dict
     roster = rebuild_roster(users, use_legacy_role_limits=not signup.get("raid_type"))
     icons = get_summary_icons()
 
-    leader_text = signup.get("leader", "Raid Leader")
+    leader_text = signup.get("leader", tr("Raid Leader"))
     start_ts = signup.get("start_ts")
 
     tanks = roster["roles"]["Tank"]
@@ -82,7 +83,7 @@ def build_split_by_class_signup_embed(title: str, description: str, signup: dict
     if not signup.get("raid_type"):
         role_counts = [
             f"{count}/{config.ROLE_LIMITS[role]}"
-            for count, role in zip(role_counts, ("Tank", "Healer", "DPS"))
+            for count, role in zip(role_counts, ("Tank", tr("Healer"), "DPS"))
         ]
 
     role_summary = "  ".join(role_counts)
@@ -110,16 +111,16 @@ def build_split_by_class_signup_embed(title: str, description: str, signup: dict
         )
 
     status_blocks = [
-        _status_block("Late", roster["late"], icons["late"]),
-        _status_block("Tentative", roster["tentative"], icons["tentative"]),
-        _status_block("Bench", roster["bench"], icons["bench"]),
-        _status_block("Absence", roster["absence"], icons["absence"]),
+        _status_block(tr("Late"), roster["late"], icons["late"]),
+        _status_block(tr("Tentative"), roster["tentative"], icons["tentative"]),
+        _status_block(tr("Bench"), roster["bench"], icons["bench"]),
+        _status_block(tr("Absence"), roster["absence"], icons["absence"]),
     ]
     status_blocks = [block for block in status_blocks if block]
 
     if status_blocks:
         embed.add_field(
-            name="Other Statuses",
+            name=tr("Other Statuses"),
             value="\n\n".join(status_blocks),
             inline=False,
         )
@@ -127,10 +128,10 @@ def build_split_by_class_signup_embed(title: str, description: str, signup: dict
     unassigned_players = get_unassigned_players(signup)
     if unassigned_players:
         embed.add_field(
-            name=f"📌 Unassigned ({len(unassigned_players)})",
+            name=tr("📌 Unassigned ({0})", len(unassigned_players)),
             value=" ".join(format_unassigned_player(user_id) for user_id in unassigned_players),
             inline=False,
         )
 
-    embed.set_footer(text="Signup theme: Split by Class")
+    embed.set_footer(text=tr("Signup theme: Split by Class"))
     return embed

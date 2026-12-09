@@ -4,8 +4,8 @@ from zoneinfo import ZoneInfo
 
 import discord
 
-from constants.raid_types import RAID_TYPES, raid_type_label
-from services.comp.comp_description import GENERATED_SIGNUP_GUIDANCE
+from constants.raid_types import RAID_TYPES, display_raid_title, raid_type_label
+from services.comp.comp_description import automatic_signup_description
 
 from services.guild.guild_settings_service import (
     get_default_leader,
@@ -21,6 +21,7 @@ from services.scheduling.scheduling_signup_sync_service import (
     apply_scheduled_absences_to_signup,
 )
 from services.signup.signup_preset_service import build_signup_payload
+from utils.localization import tr
 
 
 SWEDEN_TZ = ZoneInfo("Europe/Stockholm")
@@ -28,7 +29,7 @@ MAX_TITLE_LENGTH = 100
 
 
 def default_raid_leader(guild_id: int, team: dict | None) -> str:
-    return raid_team_leader_mention(team) or get_default_leader(guild_id) or "Raid Leader"
+    return raid_team_leader_mention(team) or get_default_leader(guild_id) or tr("Raid Leader")
 
 
 def raid_title_suffix(raid_type: str | None, title: str) -> str:
@@ -43,7 +44,7 @@ def raid_title(raid_data: dict) -> str:
     raid_type = raid_data.get("raid_type")
     base = raid_type_label(raid_type)
     if base is None:
-        return "New Raid Signup"
+        return tr("New Raid Signup")
     suffix = raid_title_suffix(raid_type, raid_data.get("title") or "")
     return (f"{base} — {suffix}" if suffix else base)[:MAX_TITLE_LENGTH].rstrip()
 
@@ -90,28 +91,26 @@ def recurring_text(raid_data: dict) -> str:
     interval = raid_data.get("recurring_interval_days")
 
     if not is_recurring:
-        return "No"
+        return tr("No")
 
     if interval:
-        return "Every day" if interval == 1 else f"Every {interval} days"
+        return tr("Every day") if interval == 1 else tr("Every {0} days", interval)
 
-    return "Yes"
+    return tr("Yes")
 
 
 def raid_description(raid_data: dict, team: dict | None) -> str:
     if "description" in raid_data:
         return raid_data["description"] or ""
-    raid = raid_type_label(raid_data.get("raid_type")) or "the raid"
-    start = raid_data.get("time")
-    when = f" at **{start} Stockholm time**" if start else ""
-    if team and raid_data.get("raid_team_id") != OPEN_RAID_TEAM_ID:
-        team_name = discord.utils.escape_markdown(team["name"])
-        return f"Sign up with **{team_name}** for **{raid}**{when}. {GENERATED_SIGNUP_GUIDANCE}"
-    return f"Sign up for **{raid}**{when}. {GENERATED_SIGNUP_GUIDANCE}"
+    raid_type = raid_data.get("raid_type")
+    raid = display_raid_title(raid_type_label(raid_type) or tr("the raid"), raid_type)
+    team_name = (discord.utils.escape_markdown(team["name"])
+                 if team and raid_data.get("raid_team_id") != OPEN_RAID_TEAM_ID else None)
+    return automatic_signup_description(raid, team_name, raid_data.get("time"))
 
 
 def build_preview_embed(guild: discord.Guild, raid_data: dict) -> discord.Embed:
-    title = raid_title(raid_data)
+    title = display_raid_title(raid_title(raid_data), raid_data.get("raid_type"))
     leader = raid_data.get("leader", "") or "-"
     date_str = raid_data.get("date", "-")
     time_str = raid_data.get("time", "-")
@@ -122,23 +121,23 @@ def build_preview_embed(guild: discord.Guild, raid_data: dict) -> discord.Embed:
     channel_text = f"<#{channel_id}>" if channel_id else "-"
 
     embed = discord.Embed(
-        title=f"Raid Builder — {guild.name}",
-        description="Review the signup before posting.",
+        title=tr("Raid Builder — {0}", guild.name),
+        description=tr("Review the signup before posting."),
         color=discord.Color.purple(),
     )
-    embed.add_field(name="Title", value=title, inline=False)
-    embed.add_field(name="Description", value=raid_description(raid_data, team) or "—", inline=False)
+    embed.add_field(name=tr("Title"), value=title, inline=False)
+    embed.add_field(name=tr("Description"), value=raid_description(raid_data, team) or "—", inline=False)
     embed.add_field(
-        name="Raid Team",
-        value=discord.utils.escape_markdown(team["name"]) if team else "Select a raid team",
+        name=tr("Raid Team"),
+        value=discord.utils.escape_markdown(team["name"]) if team else tr("Select a raid team"),
         inline=False,
     )
-    embed.add_field(name="Leader", value=leader, inline=False)
-    embed.add_field(name="Date", value=date_str, inline=True)
-    embed.add_field(name="Time", value=time_str, inline=True)
-    embed.add_field(name="Channel", value=channel_text, inline=True)
-    embed.add_field(name="Recurring", value=recurring_text(raid_data), inline=False)
-    embed.set_footer(text="Use the buttons below to edit and post the raid.")
+    embed.add_field(name=tr("Leader"), value=leader, inline=False)
+    embed.add_field(name=tr("Date"), value=date_str, inline=True)
+    embed.add_field(name=tr("Time"), value=time_str, inline=True)
+    embed.add_field(name=tr("Channel"), value=channel_text, inline=True)
+    embed.add_field(name=tr("Recurring"), value=recurring_text(raid_data), inline=False)
+    embed.set_footer(text=tr("Use the buttons below to edit and post the raid."))
 
     return embed
 
@@ -149,7 +148,7 @@ def build_signup_from_raid_data(
 ) -> tuple[bool, dict | None, str | None]:
     raid_type = raid_data.get("raid_type")
     if raid_type not in RAID_TYPES:
-        return False, None, "Select a raid before posting."
+        return False, None, tr("Select a raid before posting.")
 
     date_str = (raid_data.get("date") or "").strip()
     time_str = (raid_data.get("time") or "").strip()
@@ -157,17 +156,17 @@ def build_signup_from_raid_data(
     try:
         year, month, day = [int(x) for x in date_str.split("-")]
     except ValueError:
-        return False, None, "Date must be in YYYY-MM-DD format."
+        return False, None, tr("Date must be in YYYY-MM-DD format.")
 
     try:
         hour, minute = [int(x) for x in time_str.split(":")]
     except ValueError:
-        return False, None, "Time must be in HH:MM format."
+        return False, None, tr("Time must be in HH:MM format.")
 
     try:
         dt = datetime(year, month, day, hour, minute, tzinfo=SWEDEN_TZ)
     except ValueError as e:
-        return False, None, f"Invalid date/time: {e}"
+        return False, None, tr("Invalid date/time: {0}", e)
 
     start_ts = int(dt.timestamp())
     team_id = raid_data.get("raid_team_id") or DEFAULT_RAID_TEAM_ID

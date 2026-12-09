@@ -23,6 +23,7 @@ from services.scheduling.scheduling_service import (
     set_panel_message_id,
 )
 from views.scheduling.scheduling_message_view import SchedulingMessageView
+from utils.localization import activate_language, tr
 
 
 logger = logging.getLogger(__name__)
@@ -38,7 +39,7 @@ async def _retire_scheduling_message(guild: discord.Guild, panel: dict) -> None:
         channel_id = int(channel_id)
         channel = guild.get_channel(channel_id) or await guild.fetch_channel(channel_id)
         message = await channel.fetch_message(int(message_id))
-        await message.edit(content="This scheduling panel has moved or been deactivated.", embed=None, view=None)
+        await message.edit(content=tr("This scheduling panel has moved or been deactivated."), embed=None, view=None)
     except discord.NotFound:
         return
     except discord.HTTPException:
@@ -82,7 +83,7 @@ def _scheduling_definition(team_id: str, team_name: str = "") -> PermanentPanelD
             set_message_id(guild.id, None)
 
         if is_raid_team_archived(guild.id, team_id):
-            raise ValueError("This raid team has been removed.")
+            raise ValueError(tr("This raid team has been removed."))
         create_scheduling_panel(guild.id, channel.id, team_id)
         clear_old_absences(guild.id, panel_id)
         if is_default:
@@ -110,7 +111,7 @@ def _scheduling_definition(team_id: str, team_name: str = "") -> PermanentPanelD
 
     return PermanentPanelDefinition(
         key="scheduling" if is_default else f"scheduling_{team_id}",
-        label="Scheduling" if is_default else f"{team_name} Scheduling",
+        label=tr("Scheduling") if is_default else tr("{0} Scheduling", team_name),
         get_channel_id=lambda guild_id: get_team_scheduling_channel_id(guild_id, team_id),
         get_message_ids=get_message_ids,
         set_message_id=set_message_id,
@@ -140,9 +141,10 @@ def get_team_scheduling_panels(guild_id: int) -> list[PermanentPanelDefinition]:
 async def ensure_scheduling_panel_for_team(
     bot: discord.Client, guild: discord.Guild, team_id: str,
 ) -> tuple[bool, str]:
+    activate_language(guild.id)
     team = get_raid_teams(guild.id).get(team_id)
     if team is None:
-        return False, "This raid team could not be found."
+        return False, tr("This raid team could not be found.")
 
     definition = _scheduling_definition(team_id, team["name"])
     channel_id = definition.get_channel_id(guild.id)
@@ -161,7 +163,7 @@ async def ensure_scheduling_panel_for_team(
                 save_scheduling(guild.id, data)
             if team_id == DEFAULT_RAID_TEAM_ID:
                 set_scheduling_message_id(guild.id, None)
-        return False, "No scheduling channel configured for this team."
+        return False, tr("No scheduling channel configured for this team.")
 
     return await ensure_permanent_panel(bot, guild, definition)
 
@@ -169,10 +171,11 @@ async def ensure_scheduling_panel_for_team(
 async def ensure_scheduling_panel_for_guild(
     bot: discord.Client, guild: discord.Guild,
 ) -> tuple[bool, str]:
+    activate_language(guild.id)
     panels = [SCHEDULING_PANEL, *get_team_scheduling_panels(guild.id)]
     configured = [panel for panel in panels if panel.get_channel_id(guild.id)]
     if not configured:
-        return False, "No Scheduling channel configured."
+        return False, tr("No Scheduling channel configured.")
 
     results = [await ensure_permanent_panel(bot, guild, panel) for panel in configured]
     return all(ok for ok, _ in results), "\n".join(message for _, message in results)[:1500]

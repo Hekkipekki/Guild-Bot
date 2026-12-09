@@ -1,5 +1,7 @@
 import discord
 
+from utils.localization import LocalizedModal, tr
+
 from services.character.character_service import update_character_name
 
 from services.signup.signup_service import (
@@ -33,7 +35,7 @@ async def _show_modal_error(
     )
 
 
-class EditNameModal(discord.ui.Modal, title="Edit Character Name"):
+class EditNameModal(LocalizedModal, title="Edit Character Name"):
     new_name = discord.ui.TextInput(
         label="Character Name",
         placeholder="Enter your in-game name",
@@ -64,7 +66,7 @@ class EditNameModal(discord.ui.Modal, title="Edit Character Name"):
         if not entry:
             await _show_modal_error(
                 interaction,
-                "Signup not found.",
+                tr("Signup not found."),
             )
             return
 
@@ -80,7 +82,7 @@ class EditNameModal(discord.ui.Modal, title="Edit Character Name"):
         if not ok:
             await _show_modal_error(
                 interaction,
-                "Signup not found.",
+                tr("Signup not found."),
             )
             return
 
@@ -114,7 +116,7 @@ class EditNameModal(discord.ui.Modal, title="Edit Character Name"):
             )
 
 
-class EditNoteModal(discord.ui.Modal, title="Edit Note"):
+class EditNoteModal(LocalizedModal, title="Edit Note"):
     new_note = discord.ui.TextInput(
         label="Note",
         placeholder="Optional note for raid leader",
@@ -148,7 +150,7 @@ class EditNoteModal(discord.ui.Modal, title="Edit Note"):
         if not ok:
             await _show_modal_error(
                 interaction,
-                "Signup not found.",
+                tr("Signup not found."),
             )
             return
 

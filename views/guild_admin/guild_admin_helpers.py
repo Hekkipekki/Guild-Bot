@@ -6,6 +6,7 @@ from logic.embed.raid_embed_limits import fit_raid_embed_fields
 from services.guild.guild_settings_service import get_guild_defaults
 from services.guild.raid_team_service import get_raid_teams
 from utils.embed_theme import build_panel_embed
+from utils.localization import LANGUAGE_NAMES, guild_language, tr
 
 
 WEEKDAY_LABELS = {
@@ -38,30 +39,31 @@ def build_guild_config_embed(guild: discord.Guild) -> discord.Embed:
         for team in list(raid_teams.values())[:10]
     ]
     if len(raid_teams) > 10:
-        team_lines.append(f"+ {len(raid_teams) - 10} more")
+        team_lines.append(tr("+ {0} more", len(raid_teams) - 10))
 
     scheduling_channel_text = (
         f"<#{scheduling_channel_id}>" if scheduling_channel_id else "-"
     )
     raid_days_text = []
     for raid_type, (name, _) in RAID_TYPES.items():
-        days = ", ".join(WEEKDAY_LABELS[day] for day in raid_weekdays.get(raid_type, []))
-        raid_days_text.append(f"**{name}** · {days or 'No days configured'}")
+        days = ", ".join(tr(WEEKDAY_LABELS[day]) for day in raid_weekdays.get(raid_type, []))
+        raid_days_text.append(f"**{name}** · {days or tr('No days configured')}")
 
     embed = build_panel_embed(
-        title=f"Setup — {guild.name}",
-        description="Configure this server's raid bot setup.",
+        title=tr("Setup — {0}", guild.name),
+        description=tr("Configure this server's raid bot setup."),
     )
 
     embed.add_field(
-        name="Admins",
+        name=tr("Admins"),
         value=raid_admin_text,
         inline=False,
     )
-    embed.add_field(name="Raid Teams", value="\n".join(team_lines), inline=False)
+    embed.add_field(name=tr("Raid Teams"), value="\n".join(team_lines), inline=False)
+    embed.add_field(name=tr("Language"), value=LANGUAGE_NAMES[guild_language(guild.id)], inline=False)
     embed.add_field(
-        name="Scheduling",
-        value="\n".join([f"Shared channel · {scheduling_channel_text}", "**Default team weekdays**", *raid_days_text]),
+        name=tr("Scheduling"),
+        value="\n".join([tr("Shared channel · {0}", scheduling_channel_text), tr("**Default team weekdays**"), *raid_days_text]),
         inline=False,
     )
 

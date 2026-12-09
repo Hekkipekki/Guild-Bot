@@ -1,5 +1,7 @@
 import discord
 
+from utils.localization import LocalizedView, tr
+
 from services.comp.comp_message_service import post_comp_message
 from utils.ui_timing import RAID_CONTROL_AUTO_DELETE_SECONDS
 from utils.emoji_helpers import parse_spec_emoji
@@ -99,7 +101,7 @@ def _build_step_prompt(step: dict) -> str:
 
 async def continue_comp_build(interaction: discord.Interaction, comp_data: dict) -> bool:
     if not can_manage_raid_tools(interaction):
-        await send_panel_error(interaction, "You do not have access to build this comp.")
+        await send_panel_error(interaction, tr("You do not have access to build this comp."))
         return False
 
     steps = comp_data.get("bench_choice_steps", [])
@@ -108,12 +110,12 @@ async def continue_comp_build(interaction: discord.Interaction, comp_data: dict)
         return True
 
     if interaction.channel is None:
-        await send_panel_error(interaction, "Could not find this channel.")
+        await send_panel_error(interaction, tr("Could not find this channel."))
         return False
     await interaction.response.defer()
     ok, message = await post_comp_message(interaction.channel, comp_data)
     if not ok:
-        await send_panel_error(interaction, message or "Failed to post comp message.")
+        await send_panel_error(interaction, message or tr("Failed to post comp message."))
         return False
     await close_panel(interaction, message=message, delete_after=RAID_CONTROL_AUTO_DELETE_SECONDS)
     return True
@@ -147,7 +149,7 @@ class BenchSelect(discord.ui.Select):
     async def callback(self, interaction: discord.Interaction):
         await continue_comp_build(interaction, _consume_next_bench_step(self.comp_data, set(self.values)))
 
-class CompBenchView(discord.ui.View):
+class CompBenchView(LocalizedView):
     def __init__(self, comp_data: dict):
         super().__init__(timeout=120)
         steps = comp_data.get("bench_choice_steps", [])

@@ -18,6 +18,7 @@ LEGACY_DATA_FILE_NAME = "guild_settings.json"
 DEFAULT_GUILD_SETTINGS = {
     "config_version": CURRENT_GUILD_SETTINGS_VERSION,
     "guild_name": "",
+    "language": "en",
     "raid_control_user_ids": [],
     "expected_players": [],
     "default_leader": "",
@@ -41,6 +42,8 @@ def _normalize_guild_block(block: dict[str, Any]) -> dict[str, Any]:
     normalized = _build_default_settings()
     normalized.update(block)
     normalized["config_version"] = CURRENT_GUILD_SETTINGS_VERSION
+    if normalized.get("language") not in ("en", "sv"):
+        normalized["language"] = "en"
 
     if normalized.get("signup_theme") not in ("classic", "compact", "split_by_class"):
         normalized["signup_theme"] = "classic"

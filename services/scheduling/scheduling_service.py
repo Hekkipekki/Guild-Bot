@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import discord
+from utils.localization import activate_language, tr
 
 from constants.raid_types import RAID_TYPES
 from data.scheduling_store import (
@@ -87,7 +88,8 @@ def build_absence_options(
 
     return [
         discord.SelectOption(
-            label=f"W.{raid_date.isocalendar().week} {WEEKDAY_LABELS[raid_date.weekday()]} {raid_date:%d/%m}",
+            label=tr("W.{0} {1} {2}", raid_date.isocalendar().week, tr(WEEKDAY_LABELS[raid_date.weekday()]),
+                     f"{raid_date:%d/%m}"),
             value=raid_date.isoformat(),
             default=str(user_id) in absences.get(raid_date.isoformat(), {}),
         )
@@ -182,29 +184,29 @@ def clear_old_absences(guild_id: int | str, panel_id: str) -> int:
 
 def _format_absence_entry(user_id: str, entry: dict) -> str:
     name = discord.utils.escape_markdown(entry.get("name") or user_id)
-    reason = discord.utils.escape_markdown((entry.get("reason") or "No reason").strip())
+    reason = discord.utils.escape_markdown((entry.get("reason") or tr("No reason")).strip())
     return f"{name} · {reason}"
 
 
 def _date_line(raid_date: date, absences: dict) -> str:
-    heading = f"**{WEEKDAY_LABELS[raid_date.weekday()]} {raid_date:%d/%m}**"
+    heading = f"**{tr(WEEKDAY_LABELS[raid_date.weekday()])} {raid_date:%d/%m}**"
     players = absences.get(raid_date.isoformat(), {})
     if not players:
         return heading
     entries = sorted(_format_absence_entry(user_id, entry) for user_id, entry in players.items())
-    return "\n".join([f"{heading} · {len(entries)} absent", *(f"• {entry}" for entry in entries)])
+    return "\n".join([tr("{0} · {1} absent", heading, len(entries)), *(f"• {entry}" for entry in entries)])
 
 
 def build_scheduling_embed(guild_id: int | str, panel_id: str) -> discord.Embed:
     panel = get_panel(load_scheduling(guild_id), panel_id) or {}
     team_id = panel.get("raid_team_id", DEFAULT_RAID_TEAM_ID)
     team = get_raid_teams(int(guild_id)).get(team_id, {})
-    team_name = team.get("name", "Default Raid Team")
+    team_name = team.get("name", tr("Default Raid Team"))
     embed = discord.Embed(
-        title=f"Raid Scheduling · {team_name}",
+        title=tr("Raid Scheduling · {0}", team_name),
         description=(
-            "Click **Absent**, choose a raid, and select the dates you will miss. "
-            "Click **Confirm Dates**, enter a reason, and submit."
+            tr("Click **Absent**, choose a raid, and select the dates you will miss. "
+            "Click **Confirm Dates**, enter a reason, and submit.")
         ),
         color=discord.Color.purple(),
     )
@@ -213,14 +215,14 @@ def build_scheduling_embed(guild_id: int | str, panel_id: str) -> discord.Embed:
         dates = get_raid_dates_ahead(guild_id, raid_type, team_id=team_id)
         absences = get_panel_absences(panel, raid_type)
         lines = [_date_line(raid_date, absences) for raid_date in dates]
-        embed.add_field(name=name, value="\n".join(lines) or "No raid days configured.", inline=False)
+        embed.add_field(name=name, value="\n".join(lines) or tr("No raid days configured."), inline=False)
 
     legacy = get_panel_absences(panel, None)
     today = scheduling_today()
     legacy_dates = sorted(date.fromisoformat(value) for value in legacy if value >= today.isoformat())
     if legacy_dates:
         embed.add_field(
-            name="Existing absences for all raids",
+            name=tr("Existing absences for all raids"),
             value="\n".join(_date_line(raid_date, legacy) for raid_date in legacy_dates),
             inline=False,
         )
@@ -236,8 +238,8 @@ def build_scheduling_overview(guild_id: int, channel_id: int) -> discord.Embed:
         return build_scheduling_embed(guild_id, scheduling_panel_id(guild_id, team_id))
     data = load_scheduling(guild_id)
     embed = discord.Embed(
-        title="Raid Scheduling",
-        description="Use **Absent** to report an absence for one of your raid teams.",
+        title=tr("Raid Scheduling"),
+        description=tr("Use **Absent** to report an absence for one of your raid teams."),
         color=discord.Color.purple(),
     )
     for team_id, team in list(teams.items())[:25]:
@@ -254,8 +256,8 @@ def build_scheduling_overview(guild_id: int, channel_id: int) -> discord.Embed:
         legacy = get_panel_absences(panel, None)
         legacy_dates = sorted(day for day in legacy if day >= scheduling_today().isoformat())
         if legacy_dates:
-            blocks.append("**All raids**\n" + "\n".join(_date_line(date.fromisoformat(day), legacy) for day in legacy_dates))
-        value = "\n\n".join(blocks) or ("No absences reported." if upcoming else "No raid dates configured.")
+            blocks.append(tr("**All raids**\n") + "\n".join(_date_line(date.fromisoformat(day), legacy) for day in legacy_dates))
+        value = "\n\n".join(blocks) or (tr("No absences reported.") if upcoming else tr("No raid dates configured."))
         embed.add_field(name=team["name"], value=value, inline=len(value) <= 280)
     fit_raid_embed_fields(embed)
     return embed
@@ -264,13 +266,14 @@ def build_scheduling_overview(guild_id: int, channel_id: int) -> discord.Embed:
 async def refresh_scheduling_message(client, guild_id: int | str, panel_id: str) -> tuple[bool, str]:
     from views.scheduling.scheduling_message_view import SchedulingMessageView
 
+    activate_language(guild_id)
     data = load_scheduling(guild_id)
     panel = get_panel(data, panel_id)
     if not panel:
-        return False, "Scheduling panel not found."
+        return False, tr("Scheduling panel not found.")
     team_id = panel.get("raid_team_id", DEFAULT_RAID_TEAM_ID)
     if is_raid_team_archived(guild_id, team_id):
-        return False, "This raid team has been removed."
+        return False, tr("This raid team has been removed.")
 
     clear_old_absences(guild_id, panel_id)
     channel_id = panel.get("channel_id")
@@ -279,19 +282,19 @@ async def refresh_scheduling_message(client, guild_id: int | str, panel_id: str)
     public_panel = get_panel(data, public_panel_id) or {}
     message_id = public_panel.get("message_id")
     if not channel_id or not message_id:
-        return False, "Scheduling message missing channel or message id."
+        return False, tr("Scheduling message missing channel or message id.")
 
     try:
         channel = client.get_channel(int(channel_id)) or await client.fetch_channel(int(channel_id))
         message = await channel.fetch_message(int(message_id))
         if is_raid_team_archived(guild_id, team_id):
-            return False, "This raid team has been removed."
+            return False, tr("This raid team has been removed.")
         await message.edit(
             content=None,
             embed=build_scheduling_overview(int(guild_id), int(channel_id)) if shared else build_scheduling_embed(guild_id, panel_id),
             view=SchedulingMessageView(public_panel_id),
         )
     except discord.HTTPException:
-        return False, "Could not refresh the scheduling message."
+        return False, tr("Could not refresh the scheduling message.")
 
-    return True, "Scheduling updated."
+    return True, tr("Scheduling updated.")

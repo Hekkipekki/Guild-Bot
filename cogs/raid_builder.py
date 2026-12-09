@@ -1,6 +1,8 @@
 import asyncio
 
 import discord
+
+from utils.localization import activate_language, tr
 from discord import app_commands
 from discord.ext import commands
 
@@ -20,10 +22,11 @@ class RaidBuilderCommands(commands.Cog):
 
     @app_commands.command(name="raid", description="Open the raid creation panel.")
     async def raid(self, interaction: discord.Interaction):
+        activate_language(interaction.guild_id)
         if not can_manage_raid_tools(interaction):
             await send_ephemeral_error(
                 interaction,
-                "⛔ You do not have access to create raids.",
+                tr("⛔ You do not have access to create raids."),
                 delete_after=ERROR_MESSAGE_AUTO_DELETE_SECONDS,
             )
             return
@@ -34,7 +37,7 @@ class RaidBuilderCommands(commands.Cog):
         if guild is None or channel is None:
             await send_ephemeral_error(
                 interaction,
-                "⚠ This command can only be used in a server.",
+                tr("⚠ This command can only be used in a server."),
                 delete_after=ERROR_MESSAGE_AUTO_DELETE_SECONDS,
             )
             return

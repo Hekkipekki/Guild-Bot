@@ -1,4 +1,6 @@
 import discord
+
+from utils.localization import LocalizedView, tr
 from logic.player_specializations import spec_choices
 from services.character.character_service import update_character_spec
 from services.signup.signup_service import update_user_spec
@@ -20,7 +22,7 @@ class EditSpecSelect(discord.ui.Select):
         options = spec_options(spec_choices(selected_class))
 
         super().__init__(
-            placeholder=f"Select spec for {selected_class}",
+            placeholder=tr("Select spec for {0}", selected_class),
             options=options,
             min_values=1,
             max_values=1,
@@ -29,7 +31,7 @@ class EditSpecSelect(discord.ui.Select):
     async def callback(self, interaction: discord.Interaction):
         entry = get_signup_entry(self.raid_id, str(self.user_id))
         if not entry:
-            await send_panel_error(interaction, "Signup not found.")
+            await send_panel_error(interaction, tr("Signup not found."))
             return
 
         selected_spec, role = selected_spec_and_role(self.values[0])
@@ -43,7 +45,7 @@ class EditSpecSelect(discord.ui.Select):
         )
 
         if not ok:
-            await send_panel_error(interaction, "Could not update spec. The signup may no longer exist.")
+            await send_panel_error(interaction, tr("Could not update spec. The signup may no longer exist."))
             return
 
         update_character_spec(
@@ -61,10 +63,10 @@ class EditSpecSelect(discord.ui.Select):
         )
 
         if not shown and not interaction.response.is_done():
-            await send_panel_error(interaction, "Spec updated, but failed to reopen signup options.")
+            await send_panel_error(interaction, tr("Spec updated, but failed to reopen signup options."))
 
 
-class EditSpecView(discord.ui.View):
+class EditSpecView(LocalizedView):
     def __init__(self, guild_id: int, raid_id: int, user_id: int, selected_class: str):
         super().__init__(timeout=60)
         self.add_item(EditSpecSelect(guild_id, raid_id, user_id, selected_class))

@@ -4,6 +4,9 @@ import asyncio
 
 import discord
 
+from utils.localization import LocalizedView, activate_language, tr
+from constants.statuses import STATUS_LABELS
+
 from services.comp.comp_control_service import (
     ACTION_LABELS,
     apply_comp_player_action,
@@ -44,9 +47,9 @@ def _player_label(player: dict) -> str:
 
 
 def _player_description(player: dict) -> str:
-    wow_class = player.get("class") or "Unknown"
-    spec = player.get("spec") or "Unknown"
-    status = player.get("status") or "Unknown"
+    wow_class = player.get("class") or tr("Unknown")
+    spec = player.get("spec") or tr("Unknown")
+    status = tr(STATUS_LABELS.get(player.get("status"), "Unknown"))
 
     return f"{wow_class} • {spec} • {status}"[:100]
 
@@ -73,9 +76,9 @@ def build_comp_player_options(
     if not options:
         options.append(
             discord.SelectOption(
-                label="No players found",
+                label=tr("No players found"),
                 value="__none__",
-                description="This comp has no players to manage.",
+                description=tr("This comp has no players to manage."),
             )
         )
 
@@ -88,11 +91,11 @@ def build_comp_action_options(
 ) -> list[discord.SelectOption]:
     return [
         discord.SelectOption(
-            label=label,
+            label=tr(label),
             value=value,
             default=value == str(selected_action),
         )
-        for value, label in {**ACTION_LABELS, CHANGE_SPEC_ACTION: "Change Spec / Role"}.items()
+        for value, label in {**ACTION_LABELS, CHANGE_SPEC_ACTION: tr("Change Spec / Role")}.items()
     ]
 
 
@@ -104,7 +107,7 @@ class CompPlayerSelect(discord.ui.Select):
         selected_user_id: str | None = None,
     ):
         super().__init__(
-            placeholder="Select player...",
+            placeholder=tr("Select player..."),
             min_values=1,
             max_values=1,
             options=build_comp_player_options(
@@ -127,7 +130,7 @@ class CompPlayerSelect(discord.ui.Select):
 class CompActionSelect(discord.ui.Select):
     def __init__(self, *, selected_action: str | None = None):
         super().__init__(
-            placeholder="Select comp action...",
+            placeholder=tr("Select comp action..."),
             min_values=1,
             max_values=1,
             options=build_comp_action_options(
@@ -145,7 +148,7 @@ class CompActionSelect(discord.ui.Select):
 class ApplyCompActionButton(discord.ui.Button):
     def __init__(self):
         super().__init__(
-            label="Apply",
+            label=tr("Apply"),
             emoji=parse_button_emoji("sign"),
             style=discord.ButtonStyle.success,
             row=2,
@@ -155,7 +158,7 @@ class ApplyCompActionButton(discord.ui.Button):
         if not can_manage_raid_tools(interaction):
             await _send_comp_control_error(
                 interaction,
-                "You do not have access to comp control.",
+                tr("You do not have access to comp control."),
             )
             return
 
@@ -164,7 +167,7 @@ class ApplyCompActionButton(discord.ui.Button):
         if not view.selected_user_id or not view.selected_action:
             await _send_comp_control_error(
                 interaction,
-                "Select a player and action first.",
+                tr("Select a player and action first."),
             )
             return
 
@@ -205,7 +208,7 @@ class ApplyCompActionButton(discord.ui.Button):
 class OpenRaidSettingsButton(discord.ui.Button):
     def __init__(self):
         super().__init__(
-            label="Raid Settings",
+            label=tr("Raid Settings"),
             emoji=parse_button_emoji("config"),
             style=discord.ButtonStyle.secondary,
             row=2,
@@ -215,7 +218,7 @@ class OpenRaidSettingsButton(discord.ui.Button):
         if not can_manage_raid_tools(interaction):
             await _send_comp_control_error(
                 interaction,
-                "You do not have access to raid settings.",
+                tr("You do not have access to raid settings."),
             )
             return
 
@@ -223,7 +226,7 @@ class OpenRaidSettingsButton(discord.ui.Button):
 
         await safe_panel_edit(
             interaction,
-            content="Raid settings",
+            content=tr("Raid settings"),
             view=RaidSettingsView(self.view.raid_id),
         )
 
@@ -231,7 +234,7 @@ class OpenRaidSettingsButton(discord.ui.Button):
 class CloseCompControlButton(discord.ui.Button):
     def __init__(self):
         super().__init__(
-            label="Close",
+            label=tr("Close"),
             emoji=parse_button_emoji("leave"),
             style=discord.ButtonStyle.secondary,
             row=2,
@@ -240,7 +243,7 @@ class CloseCompControlButton(discord.ui.Button):
     async def callback(self, interaction: discord.Interaction):
         await safe_panel_edit(
             interaction,
-            content="Comp control closed.",
+            content=tr("Comp control closed."),
             view=None,
         )
 
@@ -255,7 +258,7 @@ class CloseCompControlButton(discord.ui.Button):
 class CancelCompButton(discord.ui.Button):
     def __init__(self):
         super().__init__(
-            label="Cancel Comp",
+            label=tr("Cancel Comp"),
             emoji=parse_button_emoji("cancel_raid"),
             style=discord.ButtonStyle.danger,
             row=3,
@@ -265,7 +268,7 @@ class CancelCompButton(discord.ui.Button):
         if not can_manage_raid_tools(interaction):
             await _send_comp_control_error(
                 interaction,
-                "You do not have access to comp control.",
+                tr("You do not have access to comp control."),
             )
             return
 
@@ -309,7 +312,7 @@ class CompPlayerPageButton(discord.ui.Button):
         await view.refresh_panel(interaction)
 
 
-class CompControlView(discord.ui.View):
+class CompControlView(LocalizedView):
     def __init__(
         self,
         raid_id: str,
@@ -347,20 +350,21 @@ class CompControlView(discord.ui.View):
         self.add_item(CancelCompButton())
         if last_page_offset:
             self.add_item(CompPlayerPageButton(
-                label="Previous Players",
+                label=tr("Previous Players"),
                 offset=max(0, self.player_offset - 25),
                 disabled=self.player_offset == 0,
             ))
             self.add_item(CompPlayerPageButton(
-                label="Next Players",
+                label=tr("Next Players"),
                 offset=next_page_offset,
                 disabled=self.player_offset == last_page_offset,
             ))
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        activate_language(interaction.guild_id)
         if can_manage_raid_tools(interaction):
             return True
-        await _send_comp_control_error(interaction, "You do not have access to comp control.")
+        await _send_comp_control_error(interaction, tr("You do not have access to comp control."))
         return False
 
     async def refresh_panel(

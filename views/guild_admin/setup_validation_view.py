@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import discord
 
+from utils.localization import LocalizedView, tr
+
 from services.guild.setup_validation_service import (
     SetupValidationReport,
     ValidationState,
@@ -25,15 +27,14 @@ def build_setup_validation_embed(
     report: SetupValidationReport,
 ) -> discord.Embed:
     if report.is_healthy:
-        summary = "All configured channels and permanent panels passed validation."
+        summary = tr("All configured channels and permanent panels passed validation.")
     else:
         summary = (
-            f"Found **{report.error_count}** error(s) and "
-            f"**{report.warning_count}** warning(s)."
+            tr("Found **{0}** error(s) and **{1}** warning(s).", report.error_count, report.warning_count)
         )
 
     embed = build_panel_embed(
-        title=f"Setup Validation — {guild.name}",
+        title=tr("Setup Validation — {0}", guild.name),
         description=summary,
     )
     for item in report.items:
@@ -54,12 +55,12 @@ async def _show_report(
     if guild is None:
         if interaction.response.is_done():
             await interaction.followup.send(
-                "⚠ This command can only be used in a server.",
+                tr("⚠ This command can only be used in a server."),
                 ephemeral=True,
             )
         else:
             await interaction.response.send_message(
-                "⚠ This command can only be used in a server.",
+                tr("⚠ This command can only be used in a server."),
                 ephemeral=True,
             )
         return
@@ -80,19 +81,19 @@ async def _show_report(
 class RefreshValidationButton(discord.ui.Button):
     def __init__(self):
         super().__init__(
-            label="Refresh",
+            label=tr("Refresh"),
             style=discord.ButtonStyle.secondary,
             row=0,
         )
 
     async def callback(self, interaction: discord.Interaction):
-        await _show_report(interaction, content="Validation refreshed.")
+        await _show_report(interaction, content=tr("Validation refreshed."))
 
 
 class RepairSchedulingButton(discord.ui.Button):
     def __init__(self):
         super().__init__(
-            label="Repair Scheduling",
+            label=tr("Repair Scheduling"),
             style=discord.ButtonStyle.primary,
             row=1,
         )
@@ -101,7 +102,7 @@ class RepairSchedulingButton(discord.ui.Button):
         guild = interaction.guild
         if guild is None:
             await interaction.response.send_message(
-                "⚠ This command can only be used in a server.", ephemeral=True
+                tr("⚠ This command can only be used in a server."), ephemeral=True
             )
             return
 
@@ -114,7 +115,7 @@ class RepairSchedulingButton(discord.ui.Button):
 class BackToSetupButton(discord.ui.Button):
     def __init__(self):
         super().__init__(
-            label="Back",
+            label=tr("Back"),
             style=discord.ButtonStyle.secondary,
             row=2,
         )
@@ -123,7 +124,7 @@ class BackToSetupButton(discord.ui.Button):
         guild = interaction.guild
         if guild is None:
             await interaction.response.send_message(
-                "⚠ This command can only be used in a server.", ephemeral=True
+                tr("⚠ This command can only be used in a server."), ephemeral=True
             )
             return
 
@@ -138,7 +139,7 @@ class BackToSetupButton(discord.ui.Button):
         )
 
 
-class SetupValidationView(discord.ui.View):
+class SetupValidationView(LocalizedView):
     def __init__(self):
         super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
         self.add_item(RefreshValidationButton())

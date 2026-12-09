@@ -30,6 +30,7 @@ from utils.panel_helpers import (
     send_panel_error,
     safe_panel_edit,
 )
+from utils.localization import tr
 
 # Tracks the latest signup-options ephemeral message for each
 # (raid_id, user_id) so a new interaction replaces the old panel.
@@ -120,7 +121,7 @@ async def refresh_main_signup_from_interaction(
         if not ok:
             await _send_error_response(
                 interaction,
-                "⚠ Raid signup no longer exists.",
+                tr("⚠ Raid signup no longer exists."),
             )
             return False
 
@@ -129,14 +130,14 @@ async def refresh_main_signup_from_interaction(
     except discord.NotFound:
         await _send_error_response(
             interaction,
-            "⚠ Could not find the signup message.",
+            tr("⚠ Could not find the signup message."),
         )
         return False
 
     except Exception as e:
         await _send_error_response(
             interaction,
-            f"⚠ Could not refresh signup message: {e}",
+            tr("⚠ Could not refresh signup message: {0}", e),
         )
         return False
 
@@ -154,7 +155,7 @@ async def refresh_main_signup_from_channel(
         if not ok:
             await _send_error_response(
                 interaction,
-                "⚠ Raid signup no longer exists.",
+                tr("⚠ Raid signup no longer exists."),
             )
             return False
 
@@ -163,14 +164,14 @@ async def refresh_main_signup_from_channel(
     except discord.NotFound:
         await _send_error_response(
             interaction,
-            "⚠ Could not find the signup message.",
+            tr("⚠ Could not find the signup message."),
         )
         return False
 
     except Exception as e:
         await _send_error_response(
             interaction,
-            f"⚠ Could not refresh signup message: {e}",
+            tr("⚠ Could not refresh signup message: {0}", e),
         )
         return False
 
@@ -194,7 +195,7 @@ async def show_signup_options_panel(
     if not entry:
         await _send_error_response(
             interaction,
-            "⚠ Could not load signup options.",
+            tr("⚠ Could not load signup options."),
         )
         return False
 
@@ -203,7 +204,7 @@ async def show_signup_options_panel(
     if guild is None:
         await _send_error_response(
             interaction,
-            "⚠ This action can only be used inside a server.",
+            tr("⚠ This action can only be used inside a server."),
         )
         return False
 
@@ -257,7 +258,7 @@ async def show_signup_options_panel(
     except Exception as e:
         await _send_error_response(
             interaction,
-            f"⚠ Could not open signup options: {e}",
+            tr("⚠ Could not open signup options: {0}", e),
         )
         return False
 
@@ -285,7 +286,7 @@ async def replace_signup_options_panel(
     if not entry:
         await _send_error_response(
             interaction,
-            "⚠ Could not load signup options.",
+            tr("⚠ Could not load signup options."),
         )
         return False
 
@@ -294,7 +295,7 @@ async def replace_signup_options_panel(
     if guild is None:
         await _send_error_response(
             interaction,
-            "⚠ This action can only be used inside a server.",
+            tr("⚠ This action can only be used inside a server."),
         )
         return False
 
@@ -334,7 +335,7 @@ async def replace_signup_options_panel(
     except Exception as e:
         await _send_error_response(
             interaction,
-            f"⚠ Could not replace signup options: {e}",
+            tr("⚠ Could not replace signup options: {0}", e),
         )
         return False
 

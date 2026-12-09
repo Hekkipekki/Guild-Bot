@@ -6,11 +6,16 @@ from data.signup_store import load_signups, save_signups
 from services.guild.raid_team_service import OPEN_RAID_TEAM_ID
 from services.reminder.reminder_service import (
     ensure_missing_signup_reminder_state,
+    ensure_signed_player_reminder_state,
     get_signup_title,
     get_missing_players,
+    get_signed_players,
     find_missing_signup_threshold_to_send,
+    find_signed_player_threshold_to_send,
     build_missing_signup_reminder_message,
+    build_signed_player_reminder_message,
 )
+from utils.localization import activate_language
 
 
 INACTIVE_SIGNUP_STATUSES = {
@@ -64,11 +69,14 @@ def _is_signup_paused(signup: dict, now_ts: int) -> bool:
     return now_ts < pause_until_ts
 
 
-def _is_signup_eligible_for_reminders(signup: dict, now_ts: int) -> bool:
+def _is_signup_eligible_for_reminders(signup: dict, now_ts: int, *, signed: bool = False) -> bool:
     if signup.get("raid_team_id") == OPEN_RAID_TEAM_ID:
         return False
 
-    if _is_truthy_flag(signup.get("reminders_disabled")) or _is_signup_marked_inactive(signup):
+    disabled = _is_truthy_flag(signup.get("reminders_disabled")) and not (
+        signed and signup.get("reminders_disabled_reason") == "comp_posted"
+    )
+    if disabled or _is_signup_marked_inactive(signup) or (not signed and signup.get("comp_message_id")):
         return False
 
     if _is_signup_paused(signup, now_ts):
@@ -142,26 +150,43 @@ class ReminderCog(commands.Cog):
             current = load_signups(guild_id).get(raid_id)
             if current is None or str(current.get("channel_id")) != str(channel_id):
                 continue
-            if original is None or not _is_signup_eligible_for_reminders(current, now) or current.get("comp_message_id"):
+            if original is None or not _is_signup_eligible_for_reminders(current, now, signed=True):
                 await self._clear_reminders(channel, guild_id, raid_id, current)
                 continue
             start = current.get("start_ts")
             if not isinstance(start, int) or start <= now:
                 continue
             minutes_left = (start - now + 59) // 60
-            missing = get_missing_players(current)
-            sent = current.get("missing_signup_reminders_sent") or {}
-            threshold = find_missing_signup_threshold_to_send(minutes_left, sent)
-            if not missing or threshold is None:
-                if not missing:
-                    await self._clear_reminders(channel, guild_id, raid_id, current)
+            signed = minutes_left <= 60
+            recipients = get_signed_players(current) if signed else get_missing_players(current)
+            eligible = _is_signup_eligible_for_reminders(current, now, signed=signed)
+            if not eligible or not recipients or signed:
+                await self._clear_reminders(channel, guild_id, raid_id, current, fields=("missing_reminder_message_id",))
+            if not eligible or not recipients:
+                continue
+            if signed:
+                field = "signed_reminder_message_id"
+                threshold = find_signed_player_threshold_to_send(
+                    minutes_left, current.get("signed_player_reminders_sent") or {},
+                )
+                record = ensure_signed_player_reminder_state
+                build_message = build_signed_player_reminder_message
+            else:
+                field = "missing_reminder_message_id"
+                threshold = find_missing_signup_threshold_to_send(
+                    minutes_left, current.get("missing_signup_reminders_sent") or {},
+                )
+                record = ensure_missing_signup_reminder_state
+                build_message = build_missing_signup_reminder_message
+            if threshold is None:
                 continue
 
             key, label = threshold
-            previous_id = current.get("missing_reminder_message_id")
-            content = build_missing_signup_reminder_message(
+            previous_id = current.get(field)
+            activate_language(guild_id)
+            content = build_message(
                 title=discord.utils.escape_mentions(get_signup_title(current)),
-                label=label, start_ts=start, user_ids=missing,
+                label=label, start_ts=start, user_ids=recipients,
             )
             try:
                 reminder = await channel.send(content, allowed_mentions=discord.AllowedMentions(
@@ -173,17 +198,19 @@ class ReminderCog(commands.Cog):
             fresh = load_signups(guild_id)
             live = fresh.get(raid_id)
             if (live is None or live.get("start_ts") != start or str(live.get("channel_id")) != str(channel_id)
-                    or live.get("comp_message_id") or not _is_signup_eligible_for_reminders(live, now)):
+                    or not _is_signup_eligible_for_reminders(live, now, signed=signed)):
                 await _delete_message_if_exists(channel, reminder.id)
                 continue
-            live["missing_reminder_message_id"] = reminder.id
-            ensure_missing_signup_reminder_state(live)[key] = True
+            live[field] = reminder.id
+            record(live)[key] = True
             save_signups(fresh, guild_id)
             await _delete_message_if_exists(channel, previous_id)
 
-    async def _clear_reminders(self, channel, guild_id, raid_id, current):
-        ids = {key: current.get(key) for key in ("missing_reminder_message_id", "signed_reminder_message_id")
-               if current.get(key)}
+    async def _clear_reminders(
+        self, channel, guild_id, raid_id, current,
+        *, fields=("missing_reminder_message_id", "signed_reminder_message_id"),
+    ):
+        ids = {key: current[key] for key in fields if current.get(key)}
         for message_id in ids.values():
             await _delete_message_if_exists(channel, message_id)
         if not ids:

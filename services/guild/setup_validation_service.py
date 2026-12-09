@@ -8,6 +8,7 @@ import discord
 from services.panels.panel_registry import get_permanent_panels
 from services.panels.permanent_panel_service import PermanentPanelDefinition
 from services.scheduling.scheduling_panel_service import ensure_scheduling_panel_for_guild
+from utils.localization import tr
 
 
 class ValidationState(str, Enum):
@@ -72,12 +73,12 @@ def _validate_channel(
     panel: PermanentPanelDefinition,
 ) -> tuple[ValidationItem, discord.TextChannel | None]:
     key = f"{panel.key}_channel"
-    label = f"{panel.label} Channel"
+    label = tr("{0} Channel", panel.label)
     channel_id = panel.get_channel_id(guild.id)
 
     if channel_id is None:
         return (
-            ValidationItem(key, label, ValidationState.ERROR, "No channel configured."),
+            ValidationItem(key, label, ValidationState.ERROR, tr("No channel configured.")),
             None,
         )
 
@@ -88,7 +89,7 @@ def _validate_channel(
                 key,
                 label,
                 ValidationState.ERROR,
-                "Configured channel no longer exists or is not a text channel.",
+                tr("Configured channel no longer exists or is not a text channel."),
             ),
             None,
         )
@@ -100,7 +101,7 @@ def _validate_channel(
                 key,
                 label,
                 ValidationState.WARNING,
-                f"Channel is {channel.mention}, but bot permissions could not be resolved.",
+                tr("Channel is {0}, but bot permissions could not be resolved.", channel.mention),
             ),
             channel,
         )
@@ -117,7 +118,7 @@ def _validate_channel(
                 key,
                 label,
                 ValidationState.ERROR,
-                f"{channel.mention} is missing: {', '.join(missing)}.",
+                tr("{0} is missing: {1}.", channel.mention, ', '.join(missing)),
             ),
             channel,
         )
@@ -127,7 +128,7 @@ def _validate_channel(
             key,
             label,
             ValidationState.OK,
-            f"{channel.mention} is configured and accessible.",
+            tr("{0} is configured and accessible.", channel.mention),
         ),
         channel,
     )
@@ -150,14 +151,14 @@ async def _validate_panel_message(
     channel: discord.TextChannel | None,
 ) -> ValidationItem:
     key = f"{panel.key}_panel"
-    label = f"{panel.label} Panel"
+    label = tr("{0} Panel", panel.label)
 
     if channel is None:
         return ValidationItem(
             key,
             label,
             ValidationState.ERROR,
-            "Cannot validate the panel until its channel is valid.",
+            tr("Cannot validate the panel until its channel is valid."),
         )
 
     message_id = _first_message_id(panel, guild_id)
@@ -166,7 +167,7 @@ async def _validate_panel_message(
             key,
             label,
             ValidationState.WARNING,
-            "No stored panel message ID. The panel can be repaired.",
+            tr("No stored panel message ID. The panel can be repaired."),
         )
 
     try:
@@ -176,28 +177,28 @@ async def _validate_panel_message(
             key,
             label,
             ValidationState.WARNING,
-            "Stored panel message was not found. The panel can be repaired.",
+            tr("Stored panel message was not found. The panel can be repaired."),
         )
     except discord.Forbidden:
         return ValidationItem(
             key,
             label,
             ValidationState.ERROR,
-            "The bot cannot read the configured panel message.",
+            tr("The bot cannot read the configured panel message."),
         )
     except discord.HTTPException:
         return ValidationItem(
             key,
             label,
             ValidationState.WARNING,
-            "Discord could not verify the panel message right now.",
+            tr("Discord could not verify the panel message right now."),
         )
 
     return ValidationItem(
         key,
         label,
         ValidationState.OK,
-        f"Panel message `{message_id}` exists.",
+        tr("Panel message `{0}` exists.", message_id),
     )
 
 

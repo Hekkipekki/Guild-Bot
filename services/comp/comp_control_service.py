@@ -11,6 +11,7 @@ from logic.player_specializations import spec_roles
 from services.comp.comp_message_service import build_posted_comp_message, post_comp_message
 from services.raid.raid_message_cleanup import clear_posted_comp
 from services.signup.signup_refresh_service import refresh_signup_message_by_id
+from utils.localization import tr
 
 
 ACTION_LABELS = {
@@ -212,18 +213,18 @@ async def apply_comp_player_action(
     signup = find_message_signup(data, raid_id)
 
     if not signup:
-        return False, "Raid signup not found."
+        return False, tr("Raid signup not found.")
 
     comp_data = signup.get("last_comp_data")
     if not comp_data:
-        return False, "No posted comp found for this raid."
+        return False, tr("No posted comp found for this raid.")
 
     user_key = str(user_id)
     users = signup.setdefault("users", {})
     entry = _find_player_entry(users, comp_data, user_key)
 
     if not entry:
-        return False, "Player not found in signup or comp."
+        return False, tr("Player not found in signup or comp.")
 
     entry = dict(entry)
     entry["status"] = action
@@ -245,7 +246,7 @@ async def apply_comp_player_action(
     if not ok:
         return False, message
 
-    return True, f"Comp updated: {_entry_name(user_key, entry)} → {ACTION_LABELS[action]}"
+    return True, tr("Comp updated: {0} → {1}", _entry_name(user_key, entry), ACTION_LABELS[action])
 
 
 async def apply_comp_player_spec(
@@ -254,17 +255,17 @@ async def apply_comp_player_spec(
     data = load_signups(guild_id)
     signup = find_message_signup(data, raid_id)
     if signup is None:
-        return False, "Raid signup not found."
+        return False, tr("Raid signup not found.")
 
     comp_data = signup.get("last_comp_data")
     comp_message_id = signup.get("comp_message_id")
     if not comp_data or not comp_message_id:
-        return False, "No posted comp found for this raid."
+        return False, tr("No posted comp found for this raid.")
 
     users = signup.get("users", {})
     entry = _find_player_entry(users, comp_data, user_id)
     if not entry or role not in spec_roles(entry.get("class"), spec):
-        return False, "That spec and role are unavailable for this player."
+        return False, tr("That spec and role are unavailable for this player.")
 
     changes = {"spec": spec, "role": role}
     if user_id in users:
@@ -290,7 +291,7 @@ async def apply_comp_player_spec(
 
     if not signup_refreshed:
         return True, "Spec and role saved for this raid. The signup message could not be refreshed."
-    return True, "Spec and role updated for this raid."
+    return True, tr("Spec and role updated for this raid.")
 
 
 async def cancel_posted_comp(
@@ -305,7 +306,7 @@ async def cancel_posted_comp(
     signup = find_message_signup(data, raid_key)
 
     if not signup:
-        return False, "Raid signup not found."
+        return False, tr("Raid signup not found.")
 
     comp_message_id = signup.get("comp_message_id")
 
@@ -316,7 +317,7 @@ async def cancel_posted_comp(
         except discord.NotFound:
             pass
         except discord.Forbidden:
-            return False, "Bot does not have permission to delete the comp message."
+            return False, tr("Bot does not have permission to delete the comp message.")
         except discord.HTTPException as e:
             return False, f"Could not delete comp message: {e}"
 
@@ -324,8 +325,8 @@ async def cancel_posted_comp(
     signup = find_message_signup(data, raid_key)
     if signup:
         if signup.get("comp_message_id") not in (comp_message_id, None):
-            return False, "The posted comp changed. Open the latest comp to cancel it."
+            return False, tr("The posted comp changed. Open the latest comp to cancel it.")
         clear_posted_comp(signup)
         save_signups(data, guild_id)
 
-    return True, "Comp cancelled."
+    return True, tr("Comp cancelled.")

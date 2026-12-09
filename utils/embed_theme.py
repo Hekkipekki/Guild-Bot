@@ -3,6 +3,7 @@
 # ================================================
 
 import discord
+from utils.localization import tr
 
 
 DEFAULT_EMBED_COLOR = discord.Color.purple()
@@ -35,7 +36,7 @@ def build_panel_embed(
     return build_base_embed(
         title=title,
         description=description,
-        footer="This panel closes automatically.",
+        footer=tr("This panel closes automatically."),
     )
 
 

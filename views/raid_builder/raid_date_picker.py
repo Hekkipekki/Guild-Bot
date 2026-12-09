@@ -2,6 +2,8 @@ from datetime import date, datetime, timedelta
 
 import discord
 
+from utils.localization import LocalizedView, local_date, tr
+
 from utils.ui_timing import RAID_BUILDER_PANEL_AUTO_DELETE_SECONDS
 from views.raid_builder.raid_builder_helpers import RaidDraft, SWEDEN_TZ
 from views.raid_builder.raid_builder_steps import RaidStep, add_step_navigation, save_step_value
@@ -12,9 +14,11 @@ class RaidWeekSelect(discord.ui.Select):
         end = week_start + timedelta(days=6)
         dates = [first_available + timedelta(days=offset) for offset in range((end - first_available).days + 1)]
         super().__init__(
-            placeholder=f"Week {week_start.isocalendar().week} · {first_available:%d %b} – {end:%d %b}",
+            placeholder=tr("Week {0} · {1} – {2}", week_start.isocalendar().week,
+                           local_date(first_available, "%d %b"), local_date(end, "%d %b")),
             options=[
-                discord.SelectOption(label=f"{day:%A %d %B}", value=day.isoformat(), default=day.isoformat() == selected)
+                discord.SelectOption(label=local_date(day, "%A %d %B"), value=day.isoformat(),
+                                     default=day.isoformat() == selected)
                 for day in dates
             ],
             row=row,
@@ -26,7 +30,7 @@ class RaidWeekSelect(discord.ui.Select):
         )
 
 
-class RaidDatePickerView(discord.ui.View):
+class RaidDatePickerView(LocalizedView):
     def __init__(self, draft: RaidDraft, *, editing: bool):
         super().__init__(timeout=RAID_BUILDER_PANEL_AUTO_DELETE_SECONDS)
         self.draft = draft
@@ -34,7 +38,7 @@ class RaidDatePickerView(discord.ui.View):
         today = datetime.now(SWEDEN_TZ).date()
         monday = today - timedelta(days=today.weekday())
         next_monday = monday + timedelta(days=7)
-        self.date_range = f"{today:%d %b} – {monday + timedelta(days=13):%d %b %Y}"
+        self.date_range = f"{local_date(today, '%d %b')} – {local_date(monday + timedelta(days=13), '%d %b %Y')}"
         selected = draft.data.get("date")
         self.add_item(RaidWeekSelect(monday, today, selected, row=0))
         self.add_item(discord.ui.Button(label="────────────────────", disabled=True, row=1))

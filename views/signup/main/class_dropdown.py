@@ -29,6 +29,7 @@ from utils.discord_utils import (
 from utils.panel_helpers import (
     send_panel_error,
 )
+from utils.localization import tr
 
 
 class ClassDropdown(discord.ui.Select):
@@ -45,7 +46,7 @@ class ClassDropdown(discord.ui.Select):
         ]
 
         super().__init__(
-            placeholder="Select your class...",
+            placeholder=tr("Select your class..."),
             min_values=1,
             max_values=1,
             options=options,
@@ -57,7 +58,7 @@ class ClassDropdown(discord.ui.Select):
         try:
             selected_class = self.values[0]
             if selected_class not in config.CLASSES:
-                await send_panel_error(interaction, "That class is unavailable in WoW Forever.")
+                await send_panel_error(interaction, tr("That class is unavailable in WoW Forever."))
                 return
 
             from services.character.character_service import (
@@ -73,7 +74,7 @@ class ClassDropdown(discord.ui.Select):
             if guild is None:
                 await send_panel_error(
                     interaction,
-                    "⚠ This action can only be used inside a server.",
+                    tr("⚠ This action can only be used inside a server."),
                     delete_after=ERROR_MESSAGE_AUTO_DELETE_SECONDS,
                 )
                 return
@@ -109,7 +110,7 @@ class ClassDropdown(discord.ui.Select):
                 if not ok:
                     await send_panel_error(
                         interaction,
-                        "⚠ Raid signup no longer exists.",
+                        tr("⚠ Raid signup no longer exists."),
                         delete_after=ERROR_MESSAGE_AUTO_DELETE_SECONDS,
                     )
                     return
@@ -130,7 +131,7 @@ class ClassDropdown(discord.ui.Select):
             # ------------------------------------------------
 
             await interaction.response.send_message(
-                f"Select your specialization for **{selected_class}**:",
+                tr("Select your specialization for **{0}**:", selected_class),
                 ephemeral=True,
                 view=AddCharacterSpecView(
                     guild_id=guild.id,
@@ -151,6 +152,6 @@ class ClassDropdown(discord.ui.Select):
         except Exception as e:
             await send_panel_error(
                 interaction,
-                f"⚠ Class select failed: `{type(e).__name__}: {e}`",
+                tr("⚠ Class select failed: `{0}: {1}`", type(e).__name__, e),
                 delete_after=ERROR_MESSAGE_AUTO_DELETE_SECONDS,
             )

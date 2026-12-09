@@ -3,7 +3,9 @@ from enum import IntEnum
 
 import discord
 
-from constants.raid_types import RAID_TYPES, raid_type_label
+from utils.localization import LocalizedView, local_date, tr
+
+from constants.raid_types import RAID_TYPES, display_raid_title, raid_type_label
 from utils.panel_helpers import safe_panel_edit, send_panel_error
 from utils.ui_timing import RAID_BUILDER_PANEL_AUTO_DELETE_SECONDS
 from views.raid_builder.raid_builder_helpers import RaidDraft, SWEDEN_TZ, recurring_text
@@ -30,8 +32,8 @@ TIME_OPTIONS = ("18:00", "18:30", "19:00", "19:30", "20:00", "20:30", "21:00")
 
 
 def build_raid_step(draft: RaidDraft, step: RaidStep, *, editing: bool = False):
-    label = STEP_LABELS[step]
-    heading = label if editing else f"Step {step.value} of {len(RaidStep)} · {label}"
+    label = tr(STEP_LABELS[step])
+    heading = label if editing else tr("Step {0} of {1} · {2}", step.value, len(RaidStep), label)
     content = f"### {heading}"
     if step == RaidStep.TEAM:
         from views.raid_builder.raid_team_select_view import SignupRaidTeamView
@@ -41,13 +43,13 @@ def build_raid_step(draft: RaidDraft, step: RaidStep, *, editing: bool = False):
         from views.raid_builder.raid_date_picker import RaidDatePickerView
 
         view = RaidDatePickerView(draft, editing=editing)
-        content += f"\n{view.date_range} · Stockholm time"
+        content += tr("\n{0} · Stockholm time", view.date_range)
     else:
         view = RaidStepView(draft, step, editing=editing)
         if step == RaidStep.TIME:
-            content += f"\n{date.fromisoformat(draft.data['date']):%A, %d %B %Y} · Stockholm time"
+            content += tr("\n{0} · Stockholm time", local_date(date.fromisoformat(draft.data["date"]), "%A, %d %B %Y"))
         elif step == RaidStep.RECURRING:
-            content += f"\nCurrent setting: **{recurring_text(draft.data)}**"
+            content += tr("\nCurrent setting: **{0}**", recurring_text(draft.data))
     return content, view
 
 
@@ -81,14 +83,14 @@ def add_step_navigation(
             await show_raid_step(interaction, draft, RaidStep(step - 1))
 
     if step != RaidStep.RAID or editing:
-        button = discord.ui.Button(label="Back", row=row)
+        button = discord.ui.Button(label=tr("Back"), row=row)
         button.callback = back
         view.add_item(button)
 
     if not editing:
         from views.raid_builder.raid_builder_buttons import cancel_raid_builder
 
-        button = discord.ui.Button(label="Cancel", row=row)
+        button = discord.ui.Button(label=tr("Cancel"), row=row)
         button.callback = cancel_raid_builder
         view.add_item(button)
 
@@ -106,7 +108,7 @@ class RaidChannelSelect(discord.ui.ChannelSelect):
         self.editing = editing
         channel_id = draft.data.get("channel_id")
         super().__init__(
-            placeholder="Select a text channel…",
+            placeholder=tr("Select a text channel…"),
             channel_types=[discord.ChannelType.text],
             default_values=[discord.SelectDefaultValue(
                 id=int(channel_id), type=discord.SelectDefaultValueType.channel,
@@ -123,16 +125,16 @@ class RaidChannelSelect(discord.ui.ChannelSelect):
             try:
                 channel = await guild.fetch_channel(channel_id)
             except discord.HTTPException:
-                await send_panel_error(interaction, "This channel could not be found.")
+                await send_panel_error(interaction, tr("This channel could not be found."))
                 return
         if not raid_channel_can_post(channel, guild.me):
-            await send_panel_error(interaction, "I need permission to view this channel, send messages, and embed links.")
+            await send_panel_error(interaction, tr("I need permission to view this channel, send messages, and embed links."))
             return
         self.draft.data["channel_id"] = channel_id
         await finish_raid_step(interaction, self.draft, RaidStep.CHANNEL, editing=self.editing)
 
 
-class RaidStepView(discord.ui.View):
+class RaidStepView(LocalizedView):
     def __init__(self, draft: RaidDraft, step: RaidStep, *, editing: bool):
         super().__init__(timeout=RAID_BUILDER_PANEL_AUTO_DELETE_SECONDS)
         self.draft = draft
@@ -142,10 +144,10 @@ class RaidStepView(discord.ui.View):
             self.add_item(RaidChannelSelect(draft, editing=editing))
         elif step == RaidStep.RECURRING:
             for label, value in (
-                ("One-time Raid", "once"),
+                (tr("One-time Raid"), "once"),
                 ("Weekly", "7"),
-                ("Every Two Weeks", "14"),
-                ("Custom Interval", "manual"),
+                (tr("Every Two Weeks"), "14"),
+                (tr("Custom Interval"), "manual"),
             ):
                 button = discord.ui.Button(
                     label=label, row=0,
@@ -160,11 +162,11 @@ class RaidStepView(discord.ui.View):
             self.add_item(select)
 
         if step == RaidStep.RAID and not editing:
-            template = discord.ui.Button(label="Use Template", row=1)
+            template = discord.ui.Button(label=tr("Use Template"), row=1)
             template.callback = self.open_templates
             self.add_item(template)
         elif step == RaidStep.TIME:
-            manual = discord.ui.Button(label="Enter Time Manually", row=1)
+            manual = discord.ui.Button(label=tr("Enter Time Manually"), row=1)
             manual.callback = self.enter_time
             self.add_item(manual)
         add_step_navigation(self, draft, step, editing=editing, row=1)
@@ -173,7 +175,7 @@ class RaidStepView(discord.ui.View):
         if self.step == RaidStep.RAID:
             return [
                 discord.SelectOption(
-                    label=raid_type_label(raid_type), value=raid_type,
+                    label=display_raid_title(raid_type_label(raid_type), raid_type), value=raid_type,
                     default=self.draft.data.get("raid_type") == raid_type,
                 )
                 for raid_type in RAID_TYPES
@@ -200,7 +202,7 @@ class RaidStepView(discord.ui.View):
         from views.raid_builder.raid_builder_view import RaidTemplateView
 
         await safe_panel_edit(
-            interaction, content="Select a saved raid template.", view=RaidTemplateView(self.draft),
+            interaction, content=tr("Select a saved raid template."), view=RaidTemplateView(self.draft),
         )
 
     async def enter_time(self, interaction: discord.Interaction):
@@ -227,12 +229,12 @@ def apply_step_value(draft: RaidDraft, step: RaidStep, value: str) -> None:
         try:
             raid_date = date.fromisoformat(value)
         except ValueError:
-            raise ValueError("Enter a date in YYYY-MM-DD format.") from None
+            raise ValueError(tr("Enter a date in YYYY-MM-DD format.")) from None
         if value != raid_date.isoformat() or raid_date < datetime.now(SWEDEN_TZ).date():
-            raise ValueError("Choose today or a future date in YYYY-MM-DD format.")
+            raise ValueError(tr("Choose today or a future date in YYYY-MM-DD format."))
         draft.data["date"] = value
     elif step == RaidStep.TIME:
-        message = "Enter a time in HH:MM format, for example 19:30."
+        message = tr("Enter a time in HH:MM format, for example 19:30.")
         try:
             raid_time = time.fromisoformat(value)
         except ValueError:
@@ -241,7 +243,7 @@ def apply_step_value(draft: RaidDraft, step: RaidStep, value: str) -> None:
             raise ValueError(message)
         raid_date = date.fromisoformat(draft.data["date"])
         if datetime.combine(raid_date, raid_time, SWEDEN_TZ) <= datetime.now(SWEDEN_TZ):
-            raise ValueError("Choose a start time in the future.")
+            raise ValueError(tr("Choose a start time in the future."))
         draft.data["time"] = value
     elif step == RaidStep.RECURRING:
         if value == "once":
@@ -249,4 +251,4 @@ def apply_step_value(draft: RaidDraft, step: RaidStep, value: str) -> None:
         elif value.isascii() and value.isdecimal() and 1 <= int(value) <= 999:
             draft.data.update(is_recurring=True, recurring_interval_days=int(value))
         else:
-            raise ValueError("Enter a repeat interval from 1 to 999 days.")
+            raise ValueError(tr("Enter a repeat interval from 1 to 999 days."))

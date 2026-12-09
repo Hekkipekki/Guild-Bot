@@ -14,6 +14,7 @@ from services.raid.raid_lifecycle_service import (
     is_recurring_signup,
 )
 from services.scheduling.scheduling_signup_sync_service import apply_scheduled_absences_to_signup
+from utils.localization import tr
 
 
 NOTIFY_STATUSES = {"sign", "bench", "late", "tentative"}
@@ -91,14 +92,14 @@ async def cancel_signup_raid(
     signup = find_message_signup(data, raid_key)
 
     if not signup:
-        return False, "Raid signup not found."
+        return False, tr("Raid signup not found.")
 
     guild, channel = await _fetch_signup_guild_and_channel(bot, signup)
     if guild is None or channel is None:
-        return False, "Could not find the signup channel."
+        return False, tr("Could not find the signup channel.")
 
     if plan_next_occurrence and not is_recurring_signup(signup):
-        return False, "This raid is not recurring, so there is no next occurrence to plan."
+        return False, tr("This raid is not recurring, so there is no next occurrence to plan.")
 
     next_message_id = None
     if plan_next_occurrence:
@@ -114,24 +115,22 @@ async def cancel_signup_raid(
             next_signup,
         )
         if not next_message_id:
-            return False, "Could not create the next recurring raid. The current raid was not cancelled."
+            return False, tr("Could not create the next recurring raid. The current raid was not cancelled.")
 
     title = signup.get("title") or "Raid"
     user_ids = _get_notify_user_ids(signup)
     mentions = " ".join(f"<@{user_id}>" for user_id in user_ids)
 
-    cancel_text = cancel_message.strip() or "Raid has been cancelled."
+    cancel_text = cancel_message.strip() or tr("Raid has been cancelled.")
     next_raid_text = (
-        "\n\n✅ The next recurring raid has been planned."
+        tr("\n\n✅ The next recurring raid has been planned.")
         if next_message_id
         else ""
     )
 
     await channel.send(
         (
-            f"## ❌ Raid Cancelled — {title}\n"
-            f"{mentions}\n\n"
-            f"{cancel_text}{next_raid_text}"
+            tr("## ❌ Raid Cancelled — {0}\n{1}\n\n{2}{3}", title, mentions, cancel_text, next_raid_text)
         ).strip(),
         allowed_mentions=discord.AllowedMentions(
             users=True,
@@ -148,6 +147,6 @@ async def cancel_signup_raid(
     await _delete_message_if_exists(channel, raid_key)
 
     if next_message_id:
-        return True, "Raid cancelled and next recurring raid planned."
+        return True, tr("Raid cancelled and next recurring raid planned.")
 
-    return True, "Raid cancelled and removed."
+    return True, tr("Raid cancelled and removed.")

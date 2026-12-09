@@ -4,6 +4,7 @@ from utils.emoji_helpers import get_spec_emoji_text
 from views.spec_select import spec_label
 
 from utils.ui_timing import SIGNUP_OPTIONS_AUTO_DELETE_SECONDS
+from utils.localization import tr
 
 
 STATUS_TITLES = {
@@ -17,7 +18,7 @@ STATUS_TITLES = {
 
 def _build_status_title(entry: dict) -> str:
     status = (entry.get("status") or "sign").strip()
-    return STATUS_TITLES.get(status, "✅ Your signup has been updated!")
+    return tr(STATUS_TITLES.get(status, "✅ Your signup has been updated!"))
 
 
 def build_signup_options_embed(entry: dict) -> discord.Embed:
@@ -30,20 +31,20 @@ def build_signup_options_embed(entry: dict) -> discord.Embed:
 
     embed = discord.Embed(
         title=_build_status_title(entry),
-        description="## ⚙ Sign-Up Options",
+        description=tr("## ⚙ Sign-Up Options"),
         color=discord.Color.purple(),
     )
 
-    embed.add_field(name="Name", value=char_name or "-", inline=False)
-    embed.add_field(name="Class", value=class_name or "-", inline=True)
+    embed.add_field(name=tr("Name"), value=char_name or "-", inline=False)
+    embed.add_field(name=tr("Class"), value=class_name or "-", inline=True)
     embed.add_field(
         name="Spec",
         value=f"{spec_emoji} {spec_text}".strip() or "-",
         inline=True,
     )
-    embed.add_field(name="Note", value=note or "-", inline=False)
+    embed.add_field(name=tr("Note"), value=note or "-", inline=False)
     embed.set_footer(
-        text=f"This panel closes automatically after {SIGNUP_OPTIONS_AUTO_DELETE_SECONDS} seconds."
+        text=tr("This panel closes automatically after {0} seconds.", SIGNUP_OPTIONS_AUTO_DELETE_SECONDS)
     )
 
     return embed

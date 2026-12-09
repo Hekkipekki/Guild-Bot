@@ -1,5 +1,7 @@
 import asyncio
 import discord
+
+from utils.localization import LocalizedView, tr
 import config
 
 from services.signup.signup_service import remove_user_signup
@@ -17,7 +19,7 @@ from .spec_edit_view import EditSpecView
 class EditNameButton(discord.ui.Button):
     def __init__(self, guild_id: int, raid_id: int, user_id: int):
         super().__init__(
-            label="Edit Name",
+            label=tr("Edit Name"),
             style=discord.ButtonStyle.secondary,
             row=0,
         )
@@ -39,7 +41,7 @@ class EditNameButton(discord.ui.Button):
 class EditSpecButton(discord.ui.Button):
     def __init__(self, guild_id: int, raid_id: int, user_id: int):
         super().__init__(
-            label="Edit Spec",
+            label=tr("Edit Spec"),
             style=discord.ButtonStyle.secondary,
             row=0,
         )
@@ -56,7 +58,7 @@ class EditSpecButton(discord.ui.Button):
 
         if not entry:
             await interaction.response.send_message(
-                "Signup not found.",
+                tr("Signup not found."),
                 ephemeral=True,
             )
             return
@@ -65,14 +67,14 @@ class EditSpecButton(discord.ui.Button):
 
         if not selected_class or selected_class not in config.CLASS_SPECS:
             await interaction.response.send_message(
-                "Class not found for this signup.",
+                tr("Class not found for this signup."),
                 ephemeral=True,
             )
             return
 
         await safe_panel_edit(
             interaction,
-            content="Choose a new spec:",
+            content=tr("Choose a new spec:"),
             embed=None,
             view=EditSpecView(
                 self.guild_id,
@@ -86,7 +88,7 @@ class EditSpecButton(discord.ui.Button):
 class EditNoteButton(discord.ui.Button):
     def __init__(self, guild_id: int, raid_id: int, user_id: int):
         super().__init__(
-            label="Edit Note",
+            label=tr("Edit Note"),
             style=discord.ButtonStyle.secondary,
             row=0,
         )
@@ -108,7 +110,7 @@ class EditNoteButton(discord.ui.Button):
 class RemoveSignupButton(discord.ui.Button):
     def __init__(self, guild_id: int, raid_id: int, user_id: int):
         super().__init__(
-            label="Remove Signup",
+            label=tr("Remove Signup"),
             style=discord.ButtonStyle.danger,
             row=1,
         )
@@ -126,7 +128,7 @@ class RemoveSignupButton(discord.ui.Button):
         if not removed:
             await safe_panel_edit(
                 interaction,
-                content="⚠ Signup not found or already removed.",
+                content=tr("⚠ Signup not found or already removed."),
                 embed=None,
                 view=None,
             )
@@ -150,7 +152,7 @@ class RemoveSignupButton(discord.ui.Button):
 
         await safe_panel_edit(
             interaction,
-            content="❌ Signup removed.",
+            content=tr("❌ Signup removed."),
             embed=None,
             view=None,
         )
@@ -163,7 +165,7 @@ class RemoveSignupButton(discord.ui.Button):
         )
 
 
-class SignupOptionsView(discord.ui.View):
+class SignupOptionsView(LocalizedView):
     def __init__(self, guild_id: int, raid_id: int, user_id: int):
         super().__init__(timeout=90)
 

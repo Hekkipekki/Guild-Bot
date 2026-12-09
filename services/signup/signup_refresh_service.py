@@ -2,6 +2,7 @@ import discord
 
 from data.signup_store import load_signups, find_message_signup
 from logic.embed.signup_embed import build_signup_embed
+from utils.localization import tr
 
 
 def _build_signup_embed_for_raid(raid_id: int) -> discord.Embed | None:
@@ -11,7 +12,7 @@ def _build_signup_embed_for_raid(raid_id: int) -> discord.Embed | None:
     if not signup:
         return None
 
-    title = signup.get("title", "Raid Signup")
+    title = signup.get("title", tr("Raid Signup"))
     description = signup.get("description", "")
 
     return build_signup_embed(title, description, signup)

@@ -1,5 +1,7 @@
 import discord
 
+from utils.localization import LocalizedView, activate_language, tr
+
 from services.professions.profession_service import OVERVIEW, PANEL_NAMES, configure_profession, load_professions
 from utils.panel_helpers import send_panel_error
 from utils.ui_timing import SETUP_PANEL_IDLE_SECONDS
@@ -9,21 +11,21 @@ from views.guild_admin.setup_panel import edit_setup_panel
 async def require_server_admin(interaction: discord.Interaction) -> bool:
     if interaction.guild and getattr(interaction.user.guild_permissions, "administrator", False):
         return True
-    await send_panel_error(interaction, "Only server administrators can configure profession channels.")
+    await send_panel_error(interaction, tr("Only server administrators can configure profession channels."))
     return False
 
 
 async def open_profession_setup(interaction: discord.Interaction, key: str | None = None, status: str = ""):
     panels = load_professions(interaction.guild_id)["panels"]
-    lines = ["Choose **Professions Overview** to put the directory and its controls in one channel. "
-             "Individual profession channels are optional."]
+    lines = [tr("Choose **Professions Overview** to put the directory and its controls in one channel. "
+             "Individual profession channels are optional.")]
     if key:
-        lines.append(f"**Editing {PANEL_NAMES[key]}**")
+        lines.append(tr("**Editing {0}**", tr(PANEL_NAMES[key])))
     if status:
         lines.append(status)
     if panels:
         lines.extend(["", *(
-            f"**{label}** · <#{panels[name]['channel_id']}>"
+            f"**{tr(label)}** · <#{panels[name]['channel_id']}>"
             for name, label in PANEL_NAMES.items() if name in panels
         )])
     await edit_setup_panel(
@@ -31,13 +33,13 @@ async def open_profession_setup(interaction: discord.Interaction, key: str | Non
     )
 
 
-class ProfessionSetupView(discord.ui.View):
+class ProfessionSetupView(LocalizedView):
     def __init__(self, key: str | None, panels: dict):
         super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
         self.key = key
         self.profession = discord.ui.Select(
-            placeholder="Choose a profession or the overview", row=0,
-            options=[discord.SelectOption(label=label, value=name, default=name == key)
+            placeholder=tr("Choose a profession or the overview"), row=0,
+            options=[discord.SelectOption(label=tr(label), value=name, default=name == key)
                      for name, label in PANEL_NAMES.items()],
         )
         self.profession.callback = self.choose_profession
@@ -45,7 +47,7 @@ class ProfessionSetupView(discord.ui.View):
         if key:
             channel_id = panels.get(key, {}).get("channel_id")
             self.channel = discord.ui.ChannelSelect(
-                channel_types=[discord.ChannelType.text], placeholder="Select a text channel", row=1,
+                channel_types=[discord.ChannelType.text], placeholder=tr("Select a text channel"), row=1,
                 default_values=[discord.SelectDefaultValue(
                     id=channel_id, type=discord.SelectDefaultValueType.channel,
                 )] if channel_id else [],
@@ -57,6 +59,7 @@ class ProfessionSetupView(discord.ui.View):
             self.remove_item(self.clear)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        activate_language(interaction.guild_id)
         return await require_server_admin(interaction)
 
     async def choose_profession(self, interaction: discord.Interaction):
@@ -69,20 +72,20 @@ class ProfessionSetupView(discord.ui.View):
         try:
             channel = guild.get_channel(channel_id) or await guild.fetch_channel(channel_id)
         except discord.HTTPException:
-            await open_profession_setup(interaction, self.key, "That channel could not be found.")
+            await open_profession_setup(interaction, self.key, tr("That channel could not be found."))
             return
         if not isinstance(channel, discord.TextChannel):
-            await open_profession_setup(interaction, self.key, "Choose a text channel.")
+            await open_profession_setup(interaction, self.key, tr("Choose a text channel."))
             return
         permissions = channel.permissions_for(guild.me)
         if not all((permissions.view_channel, permissions.send_messages, permissions.read_message_history)):
             await open_profession_setup(
-                interaction, self.key, "The bot needs View Channel, Send Messages and Read Message History.",
+                interaction, self.key, tr("The bot needs View Channel, Send Messages and Read Message History."),
             )
             return
         if self.key != OVERVIEW and not permissions.embed_links:
             await open_profession_setup(
-                interaction, self.key, "The bot needs Embed Links in this profession channel.",
+                interaction, self.key, tr("The bot needs Embed Links in this profession channel."),
             )
             return
         result = await configure_profession(interaction.client, guild, self.key, channel_id)

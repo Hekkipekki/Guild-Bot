@@ -4,6 +4,8 @@ from zoneinfo import ZoneInfo
 
 import discord
 
+from utils.localization import LocalizedModal, LocalizedView, tr
+
 from utils.discord_utils import delete_interaction_after
 from utils.panel_helpers import safe_panel_edit
 from utils.ui_timing import RAID_CONTROL_AUTO_DELETE_SECONDS
@@ -37,17 +39,17 @@ def build_recurring_options_content(raid_id: str) -> str:
     pause_until = _format_pause_until(settings.get("pause_until_ts"))
 
     status_text = "✅ Enabled" if enabled else "❌ Disabled"
-    interval_text = f"{interval} days" if interval else "Not set"
+    interval_text = tr("{0} days", interval) if interval else tr("Not set")
 
     lines = [
         "**Recurring raid settings**",
         "",
-        f"Status: {status_text}",
-        f"Interval: {interval_text}",
+        tr("Status: {0}", status_text),
+        tr("Interval: {0}", interval_text),
     ]
 
     if pause_until:
-        lines.append(f"Paused until: {pause_until}")
+        lines.append(tr("Paused until: {0}", pause_until))
 
     return "\n".join(lines)
 
@@ -55,7 +57,7 @@ def build_recurring_options_content(raid_id: str) -> str:
 class EditRaidTitleButton(discord.ui.Button):
     def __init__(self, raid_id: str):
         super().__init__(
-            label="Edit Title",
+            label=tr("Edit Title"),
             style=discord.ButtonStyle.secondary,
             row=0,
         )
@@ -68,7 +70,7 @@ class EditRaidTitleButton(discord.ui.Button):
 class EditRaidDescriptionButton(discord.ui.Button):
     def __init__(self, raid_id: str):
         super().__init__(
-            label="Edit Description",
+            label=tr("Edit Description"),
             style=discord.ButtonStyle.secondary,
             row=0,
         )
@@ -81,7 +83,7 @@ class EditRaidDescriptionButton(discord.ui.Button):
 class EditRaidLeaderButton(discord.ui.Button):
     def __init__(self, raid_id: str):
         super().__init__(
-            label="Edit Leader",
+            label=tr("Edit Leader"),
             style=discord.ButtonStyle.secondary,
             row=0,
         )
@@ -94,7 +96,7 @@ class EditRaidLeaderButton(discord.ui.Button):
 class EditRaidDateButton(discord.ui.Button):
     def __init__(self, raid_id: str):
         super().__init__(
-            label="Edit Date",
+            label=tr("Edit Date"),
             style=discord.ButtonStyle.secondary,
             row=0,
         )
@@ -107,7 +109,7 @@ class EditRaidDateButton(discord.ui.Button):
 class EditRaidTimeButton(discord.ui.Button):
     def __init__(self, raid_id: str):
         super().__init__(
-            label="Edit Time",
+            label=tr("Edit Time"),
             style=discord.ButtonStyle.secondary,
             row=0,
         )
@@ -120,7 +122,7 @@ class EditRaidTimeButton(discord.ui.Button):
 class RecurringOptionsButton(discord.ui.Button):
     def __init__(self, raid_id: str):
         super().__init__(
-            label="Recurring Options",
+            label=tr("Recurring Options"),
             style=discord.ButtonStyle.primary,
             row=1,
         )
@@ -142,7 +144,7 @@ class ToggleRecurringButton(discord.ui.Button):
         enabled = bool(settings.get("enabled"))
 
         super().__init__(
-            label="Disable Recurring" if enabled else "Enable Recurring",
+            label=tr("Disable Recurring") if enabled else tr("Enable Recurring"),
             style=discord.ButtonStyle.danger if enabled else discord.ButtonStyle.success,
             row=0,
         )
@@ -156,7 +158,7 @@ class ToggleRecurringButton(discord.ui.Button):
 
         if not ok:
             await interaction.response.send_message(
-                "Failed to update recurring setting.",
+                tr("Failed to update recurring setting."),
                 ephemeral=True,
             )
             return
@@ -170,7 +172,7 @@ class ToggleRecurringButton(discord.ui.Button):
         )
 
 
-class RecurringIntervalModal(discord.ui.Modal, title="Set Recurring Interval"):
+class RecurringIntervalModal(LocalizedModal, title="Set Recurring Interval"):
     interval = discord.ui.TextInput(
         label="Interval (days)",
         placeholder="7",
@@ -189,14 +191,14 @@ class RecurringIntervalModal(discord.ui.Modal, title="Set Recurring Interval"):
             days = int(self.interval.value)
         except ValueError:
             await interaction.response.send_message(
-                "Interval must be a number.",
+                tr("Interval must be a number."),
                 ephemeral=True,
             )
             return
 
         if days <= 0:
             await interaction.response.send_message(
-                "Interval must be at least 1 day.",
+                tr("Interval must be at least 1 day."),
                 ephemeral=True,
             )
             return
@@ -205,7 +207,7 @@ class RecurringIntervalModal(discord.ui.Modal, title="Set Recurring Interval"):
 
         if not ok:
             await interaction.response.send_message(
-                "Failed to set interval.",
+                tr("Failed to set interval."),
                 ephemeral=True,
             )
             return
@@ -222,7 +224,7 @@ class RecurringIntervalModal(discord.ui.Modal, title="Set Recurring Interval"):
 class SetRecurringIntervalButton(discord.ui.Button):
     def __init__(self, raid_id: str):
         super().__init__(
-            label="Set Interval",
+            label=tr("Set Interval"),
             style=discord.ButtonStyle.secondary,
             row=0,
         )
@@ -237,7 +239,7 @@ class SetRecurringIntervalButton(discord.ui.Button):
 class OpenRecurringPauseButton(discord.ui.Button):
     def __init__(self, raid_id: str):
         super().__init__(
-            label="Pause Recurring",
+            label=tr("Pause Recurring"),
             style=discord.ButtonStyle.secondary,
             row=0,
         )
@@ -254,7 +256,7 @@ class OpenRecurringPauseButton(discord.ui.Button):
 class PauseRecurringForButton(discord.ui.Button):
     def __init__(self, raid_id: str, weeks: int):
         super().__init__(
-            label=f"Pause {weeks} week{'s' if weeks != 1 else ''}",
+            label=tr("Pause {0} week{1}", weeks, 's' if weeks != 1 else ''),
             style=discord.ButtonStyle.secondary,
             row=0,
         )
@@ -269,7 +271,7 @@ class PauseRecurringForButton(discord.ui.Button):
 
         if not ok:
             await interaction.response.send_message(
-                "Failed to pause recurring raid.",
+                tr("Failed to pause recurring raid."),
                 ephemeral=True,
             )
             return
@@ -286,7 +288,7 @@ class PauseRecurringForButton(discord.ui.Button):
 class ResumeRecurringButton(discord.ui.Button):
     def __init__(self, raid_id: str):
         super().__init__(
-            label="Resume",
+            label=tr("Resume"),
             style=discord.ButtonStyle.success,
             row=1,
         )
@@ -300,7 +302,7 @@ class ResumeRecurringButton(discord.ui.Button):
 
         if not ok:
             await interaction.response.send_message(
-                "Failed to resume recurring raid.",
+                tr("Failed to resume recurring raid."),
                 ephemeral=True,
             )
             return
@@ -317,7 +319,7 @@ class ResumeRecurringButton(discord.ui.Button):
 class BackToRecurringOptionsButton(discord.ui.Button):
     def __init__(self, raid_id: str):
         super().__init__(
-            label="Back",
+            label=tr("Back"),
             style=discord.ButtonStyle.secondary,
             row=1,
         )
@@ -334,7 +336,7 @@ class BackToRecurringOptionsButton(discord.ui.Button):
 class BackToRaidSettingsButton(discord.ui.Button):
     def __init__(self, raid_id: str):
         super().__init__(
-            label="Back",
+            label=tr("Back"),
             style=discord.ButtonStyle.secondary,
             row=1,
         )
@@ -343,12 +345,12 @@ class BackToRaidSettingsButton(discord.ui.Button):
     async def callback(self, interaction: discord.Interaction):
         await safe_panel_edit(
             interaction,
-            content="Raid settings",
+            content=tr("Raid settings"),
             view=RaidSettingsView(self.raid_id),
         )
 
 
-class RecurringOptionsView(discord.ui.View):
+class RecurringOptionsView(LocalizedView):
     def __init__(self, raid_id: str):
         super().__init__(timeout=120)
 
@@ -358,7 +360,7 @@ class RecurringOptionsView(discord.ui.View):
         self.add_item(BackToRaidSettingsButton(raid_id))
 
 
-class RecurringPauseView(discord.ui.View):
+class RecurringPauseView(LocalizedView):
     def __init__(self, raid_id: str):
         super().__init__(timeout=120)
 
@@ -372,7 +374,7 @@ class RecurringPauseView(discord.ui.View):
 class BackToRaidControlButton(discord.ui.Button):
     def __init__(self, raid_id: str):
         super().__init__(
-            label="Back to Raid Control",
+            label=tr("Back to Raid Control"),
             style=discord.ButtonStyle.secondary,
             row=2,
         )
@@ -383,7 +385,7 @@ class BackToRaidControlButton(discord.ui.Button):
 
         await safe_panel_edit(
             interaction,
-            content="Raid control panel",
+            content=tr("Raid control panel"),
             view=RaidControlView(self.raid_id),
         )
 
@@ -392,7 +394,7 @@ class BackToRaidControlButton(discord.ui.Button):
         )
 
 
-class RaidSettingsView(discord.ui.View):
+class RaidSettingsView(LocalizedView):
     def __init__(self, raid_id: str):
         super().__init__(timeout=120)
 

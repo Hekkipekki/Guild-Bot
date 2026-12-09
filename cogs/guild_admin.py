@@ -1,6 +1,8 @@
 import asyncio
 
 import discord
+
+from utils.localization import activate_language, tr
 from discord import app_commands
 from discord.ext import commands
 from data.guild_data import ensure_guild_files
@@ -57,7 +59,7 @@ class GuildAdminCommands(commands.Cog):
 
         await send_ephemeral_error(
             interaction,
-            "⛔ You must be a server administrator to use this command.",
+            tr("⛔ You must be a server administrator to use this command."),
             delete_after=ERROR_MESSAGE_AUTO_DELETE_SECONDS,
         )
         return True
@@ -70,7 +72,7 @@ class GuildAdminCommands(commands.Cog):
         if guild is None:
             await send_ephemeral_error(
                 interaction,
-                "⚠ This command can only be used in a server.",
+                tr("⚠ This command can only be used in a server."),
                 delete_after=ERROR_MESSAGE_AUTO_DELETE_SECONDS,
             )
             return None
@@ -78,6 +80,7 @@ class GuildAdminCommands(commands.Cog):
 
     @app_commands.command(name="setup", description="Open the server setup panel.")
     async def setup_panel(self, interaction: discord.Interaction):
+        activate_language(interaction.guild_id)
         if await self._deny_if_not_admin(interaction):
             return
 

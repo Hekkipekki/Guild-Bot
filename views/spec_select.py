@@ -2,6 +2,7 @@ import discord
 from config import FERAL_DRUID
 
 from utils.emoji_helpers import parse_spec_emoji
+from utils.localization import tr
 
 
 def spec_options(choices: list[tuple[str, str]]) -> list[discord.SelectOption]:
@@ -9,7 +10,7 @@ def spec_options(choices: list[tuple[str, str]]) -> list[discord.SelectOption]:
         discord.SelectOption(
             label=spec_label(spec, role),
             value=f"{spec}|{role}",
-            description=f"Role: {role_label(role)}",
+            description=tr("Role: {0}", role_label(role)),
             emoji=parse_spec_emoji(spec),
         )
         for spec, role in choices

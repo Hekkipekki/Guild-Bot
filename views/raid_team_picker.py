@@ -2,11 +2,13 @@ from collections.abc import Awaitable, Callable
 
 import discord
 
+from utils.localization import LocalizedView, tr
+
 PAGE_SIZE = 25
 TeamCallback = Callable[[discord.Interaction, str], Awaitable[None]]
 
 
-class RaidTeamPicker(discord.ui.View):
+class RaidTeamPicker(LocalizedView):
     def __init__(
         self,
         options: list[discord.SelectOption],
@@ -23,13 +25,13 @@ class RaidTeamPicker(discord.ui.View):
              if option.value == selected_id),
             0,
         )
-        self.team_select = discord.ui.Select(placeholder="Select a raid team…", row=0)
+        self.team_select = discord.ui.Select(placeholder=tr("Select a raid team…"), row=0)
         self.team_select.callback = self.select_team
         self.add_item(self.team_select)
 
-        self.previous = discord.ui.Button(label="Previous Teams", row=1)
+        self.previous = discord.ui.Button(label=tr("Previous Teams"), row=1)
         self.previous.callback = self.previous_page
-        self.next = discord.ui.Button(label="Next Teams", row=1)
+        self.next = discord.ui.Button(label=tr("Next Teams"), row=1)
         self.next.callback = self.next_page
         if len(options) > PAGE_SIZE:
             self.add_item(self.previous)
@@ -64,7 +66,7 @@ def raid_team_options(teams: dict, selected_id: str | None = None) -> list[disco
         discord.SelectOption(
             label=team["name"],
             value=team_id,
-            description=f"{len(team['member_ids'])} members",
+            description=tr("{0} members", len(team['member_ids'])),
             default=team_id == selected_id,
         )
         for team_id, team in sorted(teams.items(), key=lambda item: item[1]["name"].casefold())

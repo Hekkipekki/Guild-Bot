@@ -1,4 +1,5 @@
 from logic.unassigned import get_unassigned_players
+from utils.localization import tr
 
 
 MISSING_SIGNUP_THRESHOLDS = {
@@ -109,9 +110,9 @@ def build_missing_signup_reminder_message(
     mentions = "\n".join(f"<@{user_id}>" for user_id in user_ids)
 
     return (
-        f"⏰ **Raid reminder — {label} remaining**\n"
-        f"**{title}** starts <t:{start_ts}:R>\n\n"
-        f"Still missing signup from:\n{mentions}"
+        tr("⏰ **Raid reminder — {0} remaining**", tr(label)) + "\n"
+        + tr("**{0}** starts <t:{1}:R>", title, start_ts) + "\n\n"
+        + tr("Still missing signup from:") + f"\n{mentions}"
     )
 
 
@@ -125,9 +126,7 @@ def build_signed_player_reminder_message(
     mentions = " ".join(f"<@{user_id}>" for user_id in user_ids)
 
     return (
-        f"⏰ **Raid starts <t:{start_ts}:R>**\n"
-        f"{mentions}\n\n"
-        f"**{title}** starts <t:{start_ts}:R> (<t:{start_ts}:t>)\n"
-        f"Don't forget to check your bonus rolls, consumables, and your gear before raid starts — "
-        f"we don't want to lose any time."
+        tr("⏰ **Raid starts <t:{0}:R>**", start_ts) + f"\n{mentions}\n\n"
+        + tr("**{0}** starts <t:{1}:R> (<t:{1}:t>)", title, start_ts) + "\n"
+        + tr("Check your consumables and gear before the raid starts.")
     )

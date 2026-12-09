@@ -18,12 +18,13 @@ from views.signup.raid_control.raid_control_cancel import (
 from views.signup.settings.raid_settings_view import (
     RaidSettingsView,
 )
+from utils.localization import tr
 
 
 class OpenRaidSettingsButton(discord.ui.Button):
     def __init__(self, raid_id: str):
         super().__init__(
-            label="Raid Settings",
+            label=tr("Raid Settings"),
             emoji=parse_button_emoji("config"),
             style=get_button_style("raid_control.raid_settings"),
             row=2,
@@ -34,7 +35,7 @@ class OpenRaidSettingsButton(discord.ui.Button):
     async def callback(self, interaction: discord.Interaction):
         await safe_panel_edit(
             interaction,
-            content="Raid settings",
+            content=tr("Raid settings"),
             view=RaidSettingsView(self.raid_id),
         )
 
@@ -42,7 +43,7 @@ class OpenRaidSettingsButton(discord.ui.Button):
 class PostCompButton(discord.ui.Button):
     def __init__(self, raid_id: str):
         super().__init__(
-            label="Build Comp",
+            label=tr("Build Comp"),
             emoji=parse_button_emoji("comp"),
             style=get_button_style("raid_control.build_comp"),
             row=2,
@@ -60,7 +61,7 @@ class PostCompButton(discord.ui.Button):
 class CancelRaidButton(discord.ui.Button):
     def __init__(self, raid_id: str):
         super().__init__(
-            label="Cancel Raid",
+            label=tr("Cancel Raid"),
             emoji=parse_button_emoji("cancel_raid"),
             style=get_button_style("raid_control.cancel_raid"),
             row=3,

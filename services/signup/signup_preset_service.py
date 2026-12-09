@@ -3,6 +3,7 @@ from services.guild.guild_settings_service import (
     get_signup_theme,
 )
 from services.guild.raid_team_service import get_signup_raid_team
+from utils.localization import tr
 
 
 def build_signup_payload(
@@ -23,7 +24,7 @@ def build_signup_payload(
     else:
         team = get_signup_raid_team(guild_id, raid_team_id)
         if team is None:
-            raise ValueError("That raid team is no longer available. Select another team.")
+            raise ValueError(tr("That raid team is no longer available. Select another team."))
         expected_players = list(team["member_ids"])
         team_metadata = {"raid_team_id": raid_team_id, "raid_team_name": team["name"]}
 

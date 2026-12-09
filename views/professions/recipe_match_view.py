@@ -2,6 +2,8 @@ from typing import TYPE_CHECKING
 
 import discord
 
+from utils.localization import LocalizedModal, LocalizedView, activate_language, tr
+
 from services.professions.profession_service import PROFESSION_NAMES
 from services.professions.recipe_matching import RecipeMatch, match_recipes, split_recipe_list
 
@@ -15,7 +17,7 @@ _SKIP = "__skip__"
 _NO_PINGS = discord.AllowedMentions.none()
 
 
-class RecipeListModal(discord.ui.Modal, title="Add recipes by name"):
+class RecipeListModal(LocalizedModal, title="Add recipes by name"):
     names = discord.ui.TextInput(
         label=f"Recipe names (up to {_BATCH_LIMIT})",
         style=discord.TextStyle.paragraph,
@@ -36,7 +38,7 @@ class RecipeListModal(discord.ui.Modal, title="Add recipes by name"):
         typed = split_recipe_list(self.names.value, recipes)
         if not 1 <= len(typed) <= _BATCH_LIMIT:
             await interaction.response.send_message(
-                f"Enter between 1 and {_BATCH_LIMIT} distinct recipe names.", ephemeral=True,
+                tr("Enter between 1 and {0} distinct recipe names.", _BATCH_LIMIT), ephemeral=True,
             )
             return
         await interaction.response.defer()
@@ -52,7 +54,7 @@ class RecipeMatchSelect(discord.ui.Select):
             options=[
                 discord.SelectOption(label=name, value=name, default=name == selected)
                 for name in match.candidates
-            ] + [discord.SelectOption(label="Skip this recipe", value=_SKIP, default=selected is None)],
+            ] + [discord.SelectOption(label=tr("Skip this recipe"), value=_SKIP, default=selected is None)],
             row=row,
         )
         self.index = index
@@ -64,7 +66,7 @@ class RecipeMatchSelect(discord.ui.Select):
         await view.redraw(interaction)
 
 
-class RecipeMatchView(discord.ui.View):
+class RecipeMatchView(LocalizedView):
     def __init__(self, recipe_view: "ProfessionRecipeView", text: str, matches: list[RecipeMatch]):
         super().__init__(timeout=600)
         self.recipe_view = recipe_view
@@ -76,6 +78,7 @@ class RecipeMatchView(discord.ui.View):
         self.rebuild()
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        activate_language(interaction.guild_id)
         return await self.recipe_view.interaction_check(interaction)
 
     def page_indexes(self) -> range:
@@ -97,8 +100,8 @@ class RecipeMatchView(discord.ui.View):
     def embed(self) -> discord.Embed:
         profession = PROFESSION_NAMES[self.recipe_view.profession]
         lines = [
-            "Check the suggestions, choose a different match, or skip a recipe. "
-            "**Use Matches** adds selections from every page to the pending changes."
+            tr("Check the suggestions, choose a different match, or skip a recipe. "
+            "**Use Matches** adds selections from every page to the pending changes.")
         ]
         for index in self.page_indexes():
             match = self.matches[index]
@@ -106,14 +109,14 @@ class RecipeMatchView(discord.ui.View):
             if self.selected[index]:
                 result = discord.utils.escape_markdown(self.selected[index])
             elif match.candidates:
-                result = "Skipped" if match.suggested else "Choose a match or skip"
+                result = tr("Skipped") if match.suggested else tr("Choose a match or skip")
             else:
-                result = "No close match. Use **Edit List** to try another name."
+                result = tr("No close match. Use **Edit List** to try another name.")
             lines.append(f"**{typed}** → {result}")
-        embed = discord.Embed(title=f"Review recipe matches · {profession}",
+        embed = discord.Embed(title=tr("Review recipe matches · {0}", profession),
                               description="\n\n".join(lines), color=discord.Color.purple())
         selected_count = sum(name is not None for name in self.selected)
-        embed.set_footer(text=f"Page {self.page + 1} of {self.last_page + 1} · {selected_count} selected")
+        embed.set_footer(text=tr("Page {0} of {1} · {2} selected", self.page + 1, self.last_page + 1, selected_count))
         return embed
 
     async def redraw(self, interaction: discord.Interaction):
@@ -144,7 +147,7 @@ class RecipeMatchView(discord.ui.View):
         selected = {name for name in self.selected if name is not None}
         self.recipe_view.stage_recipe_additions(selected)
         status = (
-            "Click **Save Changes** to update your listings."
-            if self.recipe_view.pending else "You're already listed for the selected recipes."
+            tr("Click **Save Changes** to update your listings.")
+            if self.recipe_view.pending else tr("You're already listed for the selected recipes.")
         )
         await self.recipe_view.redraw(interaction, status)

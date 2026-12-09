@@ -13,6 +13,7 @@ from constants.statuses import (
     SIGNUP_STATUS_TENTATIVE,
     SIGNUP_STATUS_ABSENCE,
 )
+from utils.localization import tr
 
 NOTE_REQUIRED_STATUSES = {
     SIGNUP_STATUS_LATE,
@@ -48,7 +49,7 @@ class SignupStatusButton(discord.ui.Button):
 
         if guild is None:
             await interaction.response.send_message(
-                "⚠ This action can only be used inside a server.",
+                tr("⚠ This action can only be used inside a server."),
                 ephemeral=True,
             )
 
@@ -84,7 +85,7 @@ class SignupStatusButton(discord.ui.Button):
 
         if not ok:
             await interaction.response.send_message(
-                error_message or "⚠ Could not update signup status.",
+                error_message or tr("⚠ Could not update signup status."),
                 ephemeral=True,
             )
 
@@ -106,7 +107,7 @@ class SignupStatusButton(discord.ui.Button):
 
         if not refreshed:
             msg = await interaction.followup.send(
-                "⚠ Status updated, but the raid signup could not be refreshed.",
+                tr("⚠ Status updated, but the raid signup could not be refreshed."),
                 ephemeral=True,
                 wait=True,
             )

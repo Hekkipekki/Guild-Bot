@@ -5,6 +5,8 @@ from datetime import time
 from zoneinfo import ZoneInfo
 
 import discord
+
+from utils.localization import activate_language, tr
 from discord.ext import commands, tasks
 from data.guild_backups import create_guild_backup
 
@@ -29,6 +31,7 @@ class SchedulingCommands(commands.Cog):
     @commands.command()
     @commands.has_permissions(administrator=True)
     async def scheduling(self, ctx: commands.Context):
+        activate_language(getattr(ctx.guild, "id", None))
         if ctx.guild is None:
             return
 
@@ -50,7 +53,7 @@ class SchedulingCommands(commands.Cog):
                 ok, message = await ensure_scheduling_panel_for_guild(self.bot, guild)
                 if ok:
                     print(f"[Scheduling] {guild.name}: daily rollover refresh complete.")
-                elif message != "No Scheduling channel configured.":
+                elif message != tr("No Scheduling channel configured."):
                     print(f"[Scheduling] {guild.name}: daily rollover refresh skipped - {message}")
             except Exception as exc:
                 print(f"[Scheduling] {guild.name}: daily rollover refresh failed - {exc}")

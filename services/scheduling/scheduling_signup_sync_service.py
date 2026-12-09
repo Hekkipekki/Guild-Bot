@@ -10,6 +10,7 @@ from data.scheduling_store import get_absent_players, get_panel, load_scheduling
 from data.signup_store import load_signups, save_signups
 from services.guild.raid_team_service import DEFAULT_RAID_TEAM_ID, OPEN_RAID_TEAM_ID, get_raid_teams
 from services.signup.signup_refresh_service import refresh_signup_message_by_id
+from utils.localization import tr
 
 
 SWEDEN_TZ = ZoneInfo("Europe/Stockholm")
@@ -40,7 +41,7 @@ def get_scheduled_absences_for_date(
 
 
 def _get_scheduled_absence_note(absence: dict) -> str:
-    return (absence.get("reason") or "Scheduled absence").strip()
+    return (absence.get("reason") or tr("Scheduled absence")).strip()
 
 
 def _apply_absence_to_signup_entry(entry: dict, absence: dict) -> None:

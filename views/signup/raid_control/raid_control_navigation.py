@@ -10,12 +10,13 @@ from utils.panel_helpers import (
 from utils.emoji_helpers import parse_button_emoji
 
 from views.ui_style import get_button_style
+from utils.localization import tr
 
 
 class CloseRaidControlButton(discord.ui.Button):
     def __init__(self):
         super().__init__(
-            label="Close",
+            label=tr("Close"),
             emoji=parse_button_emoji("cancel_raid"),
             style=get_button_style("common.close"),
             row=4,
@@ -24,14 +25,14 @@ class CloseRaidControlButton(discord.ui.Button):
     async def callback(self, interaction: discord.Interaction):
         await close_panel(
             interaction,
-            message="Raid control closed.",
+            message=tr("Raid control closed."),
         )
 
 
 class BackToRaidControlMainButton(discord.ui.Button):
     def __init__(self, raid_id: str):
         super().__init__(
-            label="Back",
+            label=tr("Back"),
             emoji=parse_button_emoji("leave"),
             style=get_button_style("common.back"),
             row=3,
@@ -46,6 +47,6 @@ class BackToRaidControlMainButton(discord.ui.Button):
 
         await safe_panel_edit(
             interaction,
-            content="Raid control panel",
+            content=tr("Raid control panel"),
             view=RaidControlView(self.raid_id),
         )

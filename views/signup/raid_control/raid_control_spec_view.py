@@ -1,5 +1,7 @@
 import discord
 
+from utils.localization import LocalizedView, tr
+
 from services.comp.comp_control_service import apply_comp_player_spec
 from services.raid.raid_control_service import change_player_spec, get_signup_data, get_valid_specs_for_player
 from services.signup.signup_refresh_service import refresh_signup_message_by_id
@@ -8,7 +10,7 @@ from utils.permissions import can_manage_raid_tools
 from views.spec_select import selected_spec_and_role, spec_label, spec_options
 
 
-class RaidControlSpecSelectView(discord.ui.View):
+class RaidControlSpecSelectView(LocalizedView):
     def __init__(self, raid_id: str, user_id: str, *, player_offset: int = 0):
         super().__init__(timeout=120)
         self.raid_id = raid_id
@@ -16,8 +18,8 @@ class RaidControlSpecSelectView(discord.ui.View):
         self.player_offset = player_offset
         choices = spec_options(get_valid_specs_for_player(raid_id, user_id))
         self.select = discord.ui.Select(
-            placeholder="Select a spec and role",
-            options=choices or [discord.SelectOption(label="No available specs", value="none")],
+            placeholder=tr("Select a spec and role"),
+            options=choices or [discord.SelectOption(label=tr("No available specs"), value="none")],
             disabled=not choices,
             row=0,
         )
@@ -26,7 +28,7 @@ class RaidControlSpecSelectView(discord.ui.View):
 
     async def change_spec(self, interaction: discord.Interaction):
         if not can_manage_raid_tools(interaction):
-            await send_panel_error(interaction, "You do not have access to raid control.")
+            await send_panel_error(interaction, tr("You do not have access to raid control."))
             return
 
         spec, role = selected_spec_and_role(self.select.values[0])
@@ -39,9 +41,9 @@ class RaidControlSpecSelectView(discord.ui.View):
             )
         else:
             ok = change_player_spec(self.raid_id, self.user_id, spec, role)
-            message = "Could not change this player's spec."
+            message = tr("Could not change this player's spec.")
             if ok:
-                message = f"Updated to **{spec_label(spec, role)}** for this raid."
+                message = tr("Updated to **{0}** for this raid.", spec_label(spec, role))
                 if not await refresh_signup_message_by_id(interaction.channel, int(self.raid_id)):
                     message += " The signup message could not be refreshed."
 
@@ -52,7 +54,7 @@ class RaidControlSpecSelectView(discord.ui.View):
 
     @discord.ui.button(label="Back", row=1)
     async def back(self, interaction: discord.Interaction, _button: discord.ui.Button):
-        await self.return_to_controls(interaction, "Raid control panel")
+        await self.return_to_controls(interaction, tr("Raid control panel"))
 
     async def return_to_controls(self, interaction: discord.Interaction, content: str):
         from views.signup.raid_control.raid_control_view import RaidControlView

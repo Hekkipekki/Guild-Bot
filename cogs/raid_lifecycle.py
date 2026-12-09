@@ -4,6 +4,7 @@ import time
 
 import discord
 from discord.ext import commands, tasks
+from utils.localization import activate_language
 
 from data.signup_store import load_signups, remove_signup_by_message_id
 from services.raid.raid_lifecycle_service import (
@@ -97,6 +98,7 @@ async def _post_next_recurring_signup(bot, raid_id: str, signup: dict, now_ts: i
         print(f"[Lifecycle] Could not create next recurring raid for {raid_id}: channel not found")
         return False
 
+    activate_language(guild.id)
     next_signup = build_next_recurring_signup(signup, now_ts)
     scheduled_absences = apply_scheduled_absences_to_signup(next_signup)
     if scheduled_absences:

@@ -6,14 +6,12 @@ from discord.ext import commands
 
 import config
 from data.signup_store import load_signups
-from logic.embed.signup_embed import build_signup_embed
 from services.bot.command_sync_service import build_command_sync_plan
-from services.comp.comp_message_service import build_posted_comp_message
 from services.guild.guild_settings_service import sync_guild_identity
-from services.panels.panel_registry import get_permanent_panels
-from services.panels.permanent_panel_service import ensure_permanent_panel
 from services.professions.profession_icons import sync_profession_icons
-from services.professions.profession_service import PANEL_NAMES, restore_profession_overview
+from services.professions.profession_service import PANEL_NAMES
+from services.bot.localized_panel_service import refresh_existing_raid_messages, refresh_permanent_panels
+from utils.localization import activate_language, tr
 from views.professions.profession_view import ProfessionPublicView
 from views.signup.comp.comp_message_view import CompMessageView
 from views.signup_views import SignupView
@@ -68,81 +66,6 @@ def _register_persistent_views() -> dict | None:
     return signups
 
 
-def _control_layout(rows: list[dict]) -> list[list[tuple[str | None, str | None, str | None]]]:
-    return [
-        [(item.get("custom_id"), item.get("label"), item.get("url")) for item in row.get("components", [])]
-        for row in rows
-    ]
-
-
-async def _refresh_existing_raid_messages(signups: dict) -> None:
-    updated = 0
-    for raid_id, signup in signups.items():
-        try:
-            guild = bot.get_guild(int(signup["guild_id"]))
-            channel = guild.get_channel_or_thread(int(signup["channel_id"])) if guild else None
-        except (KeyError, TypeError, ValueError):
-            continue
-        if channel is None:
-            continue
-
-        messages = [(raid_id, False)]
-        if signup.get("comp_message_id"):
-            messages.append((signup["comp_message_id"], True))
-
-        for message_id, is_comp in messages:
-            try:
-                embed = None
-                if is_comp:
-                    comp_data = signup.get("last_comp_data")
-                    if comp_data:
-                        embed, view = build_posted_comp_message(str(raid_id), comp_data)
-                    else:
-                        view = CompMessageView(str(raid_id))
-                else:
-                    view = SignupView(str(raid_id))
-                    embed = build_signup_embed(
-                        signup.get("title", "Raid Signup"), signup.get("description", ""), signup,
-                    )
-                message = await channel.fetch_message(int(message_id))
-                layout_changed = (
-                    _control_layout([row.to_dict() for row in message.components])
-                    != _control_layout(view.to_components())
-                )
-                embed_changed = embed is not None and (
-                    not message.embeds or message.embeds[0].to_dict() != embed.to_dict()
-                )
-                if layout_changed or embed_changed:
-                    changes = {"view": view}
-                    if embed_changed:
-                        changes["embed"] = embed
-                    await message.edit(**changes)
-                    updated += 1
-            except discord.NotFound:
-                continue
-            except (discord.HTTPException, TypeError, ValueError) as error:
-                print(f"[Raid Messages] Could not update message {message_id}: {error}")
-    if updated:
-        print(f"[Raid Messages] Updated {updated} existing message(s).")
-
-
-async def _ensure_permanent_panels() -> None:
-    for guild in bot.guilds:
-        for panel in get_permanent_panels(guild.id):
-            try:
-                _, message = await ensure_permanent_panel(bot, guild, panel)
-                print(f"[{panel.label}] {guild.name}: {message}")
-            except Exception as e:
-                print(f"[{panel.label}] {guild.name}: failed - {e}")
-        try:
-            result = await restore_profession_overview(guild)
-            if result is not None:
-                _, message = result
-                print(f"[Professions Overview] {guild.name}: {message}")
-        except Exception as e:
-            print(f"[Professions Overview] {guild.name}: failed - {e}")
-
-
 async def _sync_application_commands() -> None:
     global _commands_synced
 
@@ -189,13 +112,14 @@ async def _sync_guild_names() -> None:
 
 @bot.event
 async def on_guild_join(guild: discord.Guild):
+    activate_language(guild.id)
     try:
         sync_guild_identity(guild.id, guild.name)
     except Exception as e:
         print(f"[Guild Join] Failed to store guild name for {guild.id}: {e}")
     embed = discord.Embed(
-        title=f"Thanks for adding Guild Raid Bot to {guild.name}!",
-        description=(
+        title=tr("Thanks for adding Guild Raid Bot to {0}!", guild.name),
+        description=tr(
             "Before using the bot, a server administrator must configure it.\n\n"
             "⚙️ __**Setup**__\n"
             "**Run:** `/setup`\n\n"
@@ -210,7 +134,7 @@ async def on_guild_join(guild: discord.Guild):
         ),
         color=discord.Color.purple(),
     )
-    embed.set_footer(text="Guild Raid Bot setup")
+    embed.set_footer(text=tr("Guild Raid Bot setup"))
 
     me = guild.me
     channel = guild.system_channel
@@ -236,9 +160,10 @@ async def on_ready():
     await sync_profession_icons(bot)
     await _sync_application_commands()
     await _sync_guild_names()
-    await _ensure_permanent_panels()
+    for guild in bot.guilds:
+        await refresh_permanent_panels(bot, guild)
     if existing_signups:
-        await _refresh_existing_raid_messages(existing_signups)
+        await refresh_existing_raid_messages(bot, existing_signups)
 
     try:
         await bot.change_presence(
@@ -252,6 +177,10 @@ async def on_ready():
 
     runtime_mode = "development" if config.DEV_MODE else "production"
     print(f"Logged in as {bot.user} ({runtime_mode})")
+
+
+async def _refresh_existing_raid_messages(signups: dict) -> None:
+    await refresh_existing_raid_messages(bot, signups)
 
 
 @bot.event

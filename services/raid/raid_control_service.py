@@ -2,6 +2,7 @@ import time
 
 from data.signup_store import load_signups, save_signups, find_message_signup
 from logic.player_specializations import spec_choices, spec_roles
+from utils.localization import tr
 
 
 VALID_STATUSES = {"sign", "late", "bench", "tentative", "absence"}
@@ -24,7 +25,7 @@ def get_players(raid_id: str) -> list[dict]:
         players.append(
             {
                 "user_id": str(user_id),
-                "name": entry.get("name") or entry.get("display_name") or "Unknown",
+                "name": entry.get("name") or entry.get("display_name") or tr("Unknown"),
                 "class": entry.get("class"),
                 "spec": entry.get("spec"),
                 "role": entry.get("role"),

@@ -1,6 +1,8 @@
 import asyncio
 import discord
 
+from utils.localization import LocalizedModal, tr
+
 from services.signup.signup_service import (
     get_signup_user,
     set_user_status_with_note,
@@ -18,7 +20,7 @@ from utils.ui_timing import (
 )
 
 
-class RequiredStatusNoteModal(discord.ui.Modal):
+class RequiredStatusNoteModal(LocalizedModal):
     def __init__(
         self,
         *,
@@ -28,11 +30,11 @@ class RequiredStatusNoteModal(discord.ui.Modal):
         status: str,
     ):
         if status == "late":
-            title = "Late Note"
+            title = tr("Late Note")
         elif status == "tentative":
-            title = "Tentative Note"
+            title = tr("Tentative Note")
         else:
-            title = "Absence Note"
+            title = tr("Absence Note")
 
         super().__init__(title=title)
 
@@ -51,8 +53,8 @@ class RequiredStatusNoteModal(discord.ui.Modal):
         ).strip()
 
         self.note_input = discord.ui.TextInput(
-            label="Note",
-            placeholder="Example: 10 min late, work, traffic, family, etc.",
+            label=tr("Note"),
+            placeholder=tr("Example: 10 min late, work, traffic, family, etc."),
             style=discord.TextStyle.paragraph,
             required=True,
             min_length=1,
@@ -88,7 +90,7 @@ class RequiredStatusNoteModal(discord.ui.Modal):
         if not ok:
             await self._send_error(
                 interaction,
-                error_message or "⚠ Could not update signup status.",
+                error_message or tr("⚠ Could not update signup status."),
             )
             return
 
@@ -102,5 +104,5 @@ class RequiredStatusNoteModal(discord.ui.Modal):
         if not shown:
             await self._send_error(
                 interaction,
-                "⚠ Status updated, but could not reopen signup options.",
+                tr("⚠ Status updated, but could not reopen signup options."),
             )

@@ -8,6 +8,7 @@ from logic.embed.summary_helpers import build_time_fields, get_summary_icons, si
 from logic.player_specializations import canonical_spec, spec_roles
 from logic.roster_builder import rebuild_roster
 from logic.unassigned import get_unassigned_players
+from utils.localization import tr
 
 
 BLANK = "\u200b"
@@ -33,7 +34,7 @@ def _dps_role(player: dict) -> str:
     roles = spec_roles(player.get("class"), player.get("spec"))
     if roles == ("Melee",) or roles == ("Ranged",):
         return roles[0]
-    return "Other DPS"
+    return tr("Other DPS")
 
 
 def _add_roster_columns(
@@ -50,8 +51,8 @@ def _add_roster_columns(
     tank_and_healer = f"{tank_lines}\n\n**{icons['healer']} __Healer__ ({len(healers)})**\n{healer_lines}"
     columns = (
         (f"{icons['tank']} __Tank__ ({len(tanks)})", tank_and_healer),
-        (f"{icons['melee']} __Melee__ ({len(dps['Melee'])})", "\n".join(_player_lines(dps["Melee"], numbers)) or "-"),
-        (f"{icons['ranged']} __Ranged__ ({len(dps['Ranged'])})", "\n".join(_player_lines(dps["Ranged"], numbers)) or "-"),
+        (tr("{0} __Melee__ ({1})", icons['melee'], len(dps['Melee'])), "\n".join(_player_lines(dps["Melee"], numbers)) or "-"),
+        (tr("{0} __Ranged__ ({1})", icons['ranged'], len(dps['Ranged'])), "\n".join(_player_lines(dps["Ranged"], numbers)) or "-"),
     )
     names = [name for name, _ in columns]
     chunks = [field_chunks(value) for _, value in columns]
@@ -68,7 +69,7 @@ def _add_roster_columns(
         value = "\n".join(_player_lines(other, numbers))
         if space_after:
             value += f"\n{BLANK}"
-        embed.add_field(name=f"{icons['dps']} Other DPS ({len(other)})", value=value, inline=False)
+        embed.add_field(name=tr("{0} Other DPS ({1})", icons['dps'], len(other)), value=value, inline=False)
 
 
 def _status_lines(players: list[tuple[str, dict]], numbers: dict[str, int]) -> str:
@@ -96,14 +97,14 @@ def build_classic_signup_embed(title: str, description: str, signup: dict) -> di
     total_signed = sum(map(len, roles.values()))
     icons = get_summary_icons()
     embed = discord.Embed(title=title, description=description, color=discord.Color.purple())
-    embed.add_field(name="Leader", value=signup.get("leader") or "—", inline=True)
+    embed.add_field(name=tr("Leader"), value=signup.get("leader") or "—", inline=True)
     embed.add_field(
-        name="Signups", value=f"{icons['signups']} {signup_count_text(signup, total_signed)}", inline=True,
+        name=tr("Signups"), value=f"{icons['signups']} {signup_count_text(signup, total_signed)}", inline=True,
     )
     embed.add_field(name=BLANK, value=BLANK, inline=True)
 
     time_values = build_time_fields(signup.get("start_ts"), icons["calendar"], icons["countdown"])
-    for label, value in zip(("Date", "Time", "Countdown"), time_values):
+    for label, value in zip((tr("Date"), tr("Time"), tr("Countdown")), time_values):
         embed.add_field(name=label, value=value, inline=True)
 
     _add_roster_columns(embed, roles, icons, numbers, space_after=bool(status_groups))
@@ -114,6 +115,6 @@ def build_classic_signup_embed(title: str, description: str, signup: dict) -> di
     unassigned = get_unassigned_players(signup)
     if unassigned:
         mentions = [format_unassigned_player(user_id) for user_id in unassigned]
-        embed.add_field(name=f"Unassigned Players ({len(unassigned)})", value=" ".join(mentions), inline=False)
+        embed.add_field(name=tr("Unassigned Players ({0})", len(unassigned)), value=" ".join(mentions), inline=False)
 
     return embed

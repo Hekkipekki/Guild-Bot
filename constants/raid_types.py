@@ -1,3 +1,6 @@
+from utils.localization import tr
+
+
 RAID_TYPES = {
     "barrow_deeps": ("Barrow Deeps", 10),
     "hyjal_summit": ("Hyjal Summit", 20),
@@ -18,3 +21,11 @@ def raid_type_label(raid_type: str | None) -> str | None:
 
     name, size = raid
     return f"{name} ({size} players)"
+
+
+def display_raid_title(title: str, raid_type: str | None) -> str:
+    base = raid_type_label(raid_type)
+    if base and (title == base or title.startswith(f"{base} - ")):
+        name, size = RAID_TYPES[raid_type]
+        return tr("{0} ({1} players)", name, size) + title[len(base):]
+    return title

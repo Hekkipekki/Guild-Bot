@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import discord
 
+from utils.localization import LocalizedView, tr
+
 from services.raid.raid_control_service import get_players
 
 from utils.panel_helpers import safe_panel_edit
@@ -16,7 +18,7 @@ from views.signup.raid_control.raid_control_navigation import (
 def build_notes_content(raid_id: str) -> str:
     players = get_players(raid_id)
 
-    lines: list[str] = ["**Raid Notes**\n"]
+    lines: list[str] = [tr("**Raid Notes**\n")]
 
     found_note = False
 
@@ -31,10 +33,10 @@ def build_notes_content(raid_id: str) -> str:
         name = (
             (player.get("name") or "").strip()
             or (player.get("display_name") or "").strip()
-            or "Unknown"
+            or tr("Unknown")
         )
 
-        status = player.get("status") or "Unknown"
+        status = player.get("status") or tr("Unknown")
 
         lines.append(
             f"**{name}** — `{status}`\n"
@@ -42,12 +44,12 @@ def build_notes_content(raid_id: str) -> str:
         )
 
     if not found_note:
-        lines.append("No player notes for this raid.")
+        lines.append(tr("No player notes for this raid."))
 
     return "\n\n".join(lines)
 
 
-class RaidControlNotesView(discord.ui.View):
+class RaidControlNotesView(LocalizedView):
     def __init__(self, raid_id: str):
         super().__init__(timeout=120)
 
@@ -61,7 +63,7 @@ class RaidControlNotesView(discord.ui.View):
 class OpenNotesButton(discord.ui.Button):
     def __init__(self, raid_id: str):
         super().__init__(
-            label="Note",
+            label=tr("Note"),
             emoji=parse_button_emoji("note"),
             style=get_button_style("raid_control.note"),
             row=2,

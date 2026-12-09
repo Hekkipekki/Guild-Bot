@@ -1,5 +1,7 @@
 import discord
 
+from utils.localization import LocalizedView, tr
+
 from constants.raid_types import RAID_TYPES
 
 from services.guild.guild_settings_service import (
@@ -31,7 +33,7 @@ async def _return_to_setup_overview(
     guild = interaction.guild
     if guild is None:
         await interaction.response.send_message(
-            "? This command can only be used in a server.",
+            tr("⚠ This command can only be used in a server."),
             ephemeral=True,
         )
         return
@@ -49,7 +51,7 @@ async def _return_to_setup_overview(
 class BackToSetupButton(discord.ui.Button):
     def __init__(self, row: int = 1):
         super().__init__(
-            label="Back",
+            label=tr("Back"),
             emoji=parse_button_emoji("leave"),
             style=discord.ButtonStyle.secondary,
             row=row,
@@ -62,7 +64,7 @@ class BackToSetupButton(discord.ui.Button):
 class PendingUserSelect(discord.ui.UserSelect):
     def __init__(self, *, mode: str):
         self.mode = mode
-        placeholder = "Select users to add as admins" if mode == "add" else "Select admins to remove"
+        placeholder = tr("Select users to add as admins") if mode == "add" else tr("Select admins to remove")
         super().__init__(
             placeholder=placeholder,
             min_values=1,
@@ -80,8 +82,7 @@ class PendingUserSelect(discord.ui.UserSelect):
         await edit_setup_panel(
             interaction,
             content=(
-                f"Selected: {mentions}\n\n"
-                "Click **Confirm** to save these changes, or **Back** to cancel."
+                tr("Selected: {0}\n\nClick **Confirm** to save these changes, or **Back** to cancel.", mentions)
             ),
             view=view,
         )
@@ -90,7 +91,7 @@ class PendingUserSelect(discord.ui.UserSelect):
 class ConfirmUserSelectionButton(discord.ui.Button):
     def __init__(self):
         super().__init__(
-            label="Confirm",
+            label=tr("Confirm"),
             style=discord.ButtonStyle.success,
             row=1,
         )
@@ -100,13 +101,13 @@ class ConfirmUserSelectionButton(discord.ui.Button):
         view = self.view
         if guild is None or not isinstance(view, ConfirmUserSelectionView):
             await interaction.response.send_message(
-                "? This command can only be used in a server.", ephemeral=True
+                tr("⚠ This command can only be used in a server."), ephemeral=True
             )
             return
 
         if not view.selected_user_ids:
             await interaction.response.send_message(
-                "Select at least one user before confirming.", ephemeral=True
+                tr("Select at least one user before confirming."), ephemeral=True
             )
             return
 
@@ -120,11 +121,11 @@ class ConfirmUserSelectionButton(discord.ui.Button):
 
         await _return_to_setup_overview(
             interaction,
-            content=f"? Updated admins. Changed {changed} user(s).",
+            content=tr("✅ Updated admins. Changed {0} user(s).", changed),
         )
 
 
-class ConfirmUserSelectionView(discord.ui.View):
+class ConfirmUserSelectionView(LocalizedView):
     def __init__(self, *, mode: str):
         super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
         self.mode = mode
@@ -134,7 +135,7 @@ class ConfirmUserSelectionView(discord.ui.View):
         self.add_item(BackToSetupButton(row=1))
 
 
-class RaidAdminManageChoiceView(discord.ui.View):
+class RaidAdminManageChoiceView(LocalizedView):
     def __init__(self):
         super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
 
@@ -142,18 +143,18 @@ class RaidAdminManageChoiceView(discord.ui.View):
     async def add_admin(self, interaction: discord.Interaction, button: discord.ui.Button):
         await edit_setup_panel(
             interaction,
-            content="Select users, then click Confirm.",
+            content=tr("Select users, then click Confirm."),
             embed=None,
-            view=ConfirmUserSelectionView(mode="add"),
+            view=ConfirmUserSelectionView(mode=tr("add")),
         )
 
     @discord.ui.button(label="Remove Admin", style=discord.ButtonStyle.secondary, row=0)
     async def remove_admin(self, interaction: discord.Interaction, button: discord.ui.Button):
         await edit_setup_panel(
             interaction,
-            content="Select users, then click Confirm.",
+            content=tr("Select users, then click Confirm."),
             embed=None,
-            view=ConfirmUserSelectionView(mode="remove"),
+            view=ConfirmUserSelectionView(mode=tr("remove")),
         )
 
     @discord.ui.button(
@@ -180,7 +181,7 @@ WEEKDAY_OPTIONS = [
 class SchedulingChannelSelect(discord.ui.ChannelSelect):
     def __init__(self, team_id: str | None, *, row: int = 0, from_team_roster: bool = False):
         super().__init__(
-            placeholder="Select a team Scheduling channel" if team_id else "Select the shared Scheduling channel",
+            placeholder=tr("Select a team Scheduling channel") if team_id else tr("Select the shared Scheduling channel"),
             channel_types=[discord.ChannelType.text],
             row=row,
         )
@@ -213,8 +214,8 @@ async def open_scheduling_setup(
 ):
     guild_id = interaction.guild_id
     channel_id = get_scheduling_channel_id(guild_id)
-    channel = f"<#{channel_id}>" if channel_id else "No channel configured"
-    content = f"Select a raid team to configure its schedule.\nShared Scheduling channel: {channel}"
+    channel = f"<#{channel_id}>" if channel_id else tr("No channel configured")
+    content = tr("Select a raid team to configure its schedule.\nShared Scheduling channel: {0}", channel)
     if message:
         content = f"{content}\n\n{message}"
     await edit_setup_panel(
@@ -225,7 +226,7 @@ async def open_scheduling_setup(
 class RaidWeekdaysTypeSelect(discord.ui.Select):
     def __init__(self, team_id: str, team_name: str, *, from_team_roster: bool):
         super().__init__(
-            placeholder="Choose a raid to set its weekdays",
+            placeholder=tr("Choose a raid to set its weekdays"),
             options=[
                 discord.SelectOption(label=name, value=raid_type)
                 for raid_type, (name, _) in RAID_TYPES.items()
@@ -238,7 +239,7 @@ class RaidWeekdaysTypeSelect(discord.ui.Select):
 
     async def callback(self, interaction: discord.Interaction):
         if interaction.guild_id is None:
-            await interaction.response.send_message("This command can only be used in a server.", ephemeral=True)
+            await interaction.response.send_message(tr("This command can only be used in a server."), ephemeral=True)
             return
 
         raid_type = self.values[0]
@@ -246,8 +247,7 @@ class RaidWeekdaysTypeSelect(discord.ui.Select):
         await edit_setup_panel(
             interaction,
             content=(
-                f"Choose the weekdays for **{name}** in **{self.team_name}**. "
-                "Clear the selection to disable this raid's schedule."
+                tr("Choose the weekdays for **{0}** in **{1}**. Clear the selection to disable this raid's schedule.", name, self.team_name)
             ),
             view=RaidWeekdaysManageView(
                 interaction.guild_id, raid_type, self.team_id, self.team_name,
@@ -259,11 +259,11 @@ class RaidWeekdaysTypeSelect(discord.ui.Select):
 class RaidWeekdaysSelect(discord.ui.Select):
     def __init__(self, current: list[int]):
         super().__init__(
-            placeholder="Select raid weekdays",
+            placeholder=tr("Select raid weekdays"),
             min_values=0,
             max_values=7,
             options=[
-                discord.SelectOption(label=label, value=str(day), default=day in current)
+                discord.SelectOption(label=tr(label), value=str(day), default=day in current)
                 for day, label in WEEKDAY_OPTIONS
             ],
             row=0,
@@ -274,12 +274,12 @@ class RaidWeekdaysSelect(discord.ui.Select):
         view.selected_weekdays = [int(value) for value in self.values]
         await edit_setup_panel(
             interaction,
-            content=f"{view.weekdays_summary()}\nClick **Confirm** to save.",
+            content=tr("{0}\nClick **Confirm** to save.", view.weekdays_summary()),
             view=view,
         )
 
 
-class RaidWeekdaysManageView(discord.ui.View):
+class RaidWeekdaysManageView(LocalizedView):
     def __init__(
         self, guild_id: int, raid_type: str, team_id: str, team_name: str, *, from_team_roster: bool,
     ):
@@ -292,19 +292,19 @@ class RaidWeekdaysManageView(discord.ui.View):
         self.add_item(RaidWeekdaysSelect(self.selected_weekdays))
 
     def weekdays_summary(self) -> str:
-        labels = ", ".join(label for day, label in WEEKDAY_OPTIONS if day in self.selected_weekdays)
+        labels = ", ".join(tr(label) for day, label in WEEKDAY_OPTIONS if day in self.selected_weekdays)
         name, _ = RAID_TYPES[self.raid_type]
-        return f"**{self.team_name} � {name}** - {labels or 'No days configured'}"
+        return f"**{self.team_name} · {name}** — {labels or tr('No days configured')}"
 
     @discord.ui.button(label="Confirm", style=discord.ButtonStyle.success, row=1)
     async def confirm(self, interaction: discord.Interaction, _button: discord.ui.Button):
         guild = interaction.guild
         if guild is None:
-            await interaction.response.send_message("This command can only be used in a server.", ephemeral=True)
+            await interaction.response.send_message(tr("This command can only be used in a server."), ephemeral=True)
             return
 
         if not set_raid_weekdays(guild.id, self.raid_type, self.selected_weekdays, self.team_id):
-            await interaction.response.send_message("Unknown raid.", ephemeral=True)
+            await interaction.response.send_message(tr("Unknown raid."), ephemeral=True)
             return
 
         from services.scheduling.scheduling_panel_service import ensure_scheduling_panel_for_team
@@ -322,7 +322,7 @@ class RaidWeekdaysManageView(discord.ui.View):
         await show_scheduling_settings(interaction, self.team_id, from_team_roster=self.from_team_roster)
 
 
-class SchedulingChannelManageView(discord.ui.View):
+class SchedulingChannelManageView(LocalizedView):
     def __init__(self, team_id: str, team_name: str, *, from_team_roster: bool):
         super().__init__(timeout=SETUP_PANEL_IDLE_SECONDS)
         self.team_id = team_id
@@ -350,15 +350,15 @@ async def show_scheduling_settings(
     guild_id = interaction.guild_id
     team = get_raid_teams(guild_id).get(team_id)
     if team is None:
-        await send_panel_error(interaction, "This raid team could not be found.")
+        await send_panel_error(interaction, tr("This raid team could not be found."))
         return
 
     team_name = discord.utils.escape_markdown(team["name"])
     channel = get_team_scheduling_channel_id(guild_id, team_id)
-    channel_label = f"<#{channel}>" if channel else "No channel configured"
+    channel_label = f"<#{channel}>" if channel else tr("No channel configured")
     if channel and get_team_scheduling_channel_override(guild_id, team_id) is None:
         channel_label += " (shared)"
-    content = f"**{team_name} Scheduling**\n{channel_label}\nChoose a raid to set its weekdays."
+    content = tr("**{0} Scheduling**\n{1}\nChoose a raid to set its weekdays.", team_name, channel_label)
 
     if message:
         content = f"{content}\n\n{message}"
@@ -379,7 +379,7 @@ async def update_schedule_channel(
 
     guild = interaction.guild
     if guild is None:
-        await send_panel_error(interaction, "This command can only be used in a server.")
+        await send_panel_error(interaction, tr("This command can only be used in a server."))
         return
     extend_setup_timer(interaction)
     await interaction.response.defer()

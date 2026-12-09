@@ -10,6 +10,7 @@ from constants.statuses import (
     SIGNUP_STATUS_ABSENCE,
     STATUS_LABELS,
 )
+from utils.localization import tr
 
 
 CHANGE_SPEC_ACTION = "change_spec"
@@ -30,14 +31,14 @@ def _get_player_display_name(player: dict) -> str:
     return (
         (player.get("name") or "").strip()
         or (player.get("display_name") or "").strip()
-        or "Unknown"
+        or tr("Unknown")
     )
 
 
 def _build_player_description(player: dict) -> str:
-    wow_class = player.get("class") or "Unknown"
-    spec = player.get("spec") or "Unknown"
-    status = player.get("status") or "Unknown"
+    wow_class = player.get("class") or tr("Unknown")
+    spec = player.get("spec") or tr("Unknown")
+    status = tr(STATUS_LABELS.get(player.get("status"), "Unknown"))
 
     return f"{wow_class} • {spec} • {status}"[:100]
 
@@ -64,9 +65,9 @@ def build_raid_control_player_options(
     if not options:
         options.append(
             discord.SelectOption(
-                label="No players found",
+                label=tr("No players found"),
                 value="__none__",
-                description="There are no signups to manage.",
+                description=tr("There are no signups to manage."),
             )
         )
 
@@ -79,7 +80,7 @@ def build_raid_control_action_options(
 ) -> list[discord.SelectOption]:
     return [
         discord.SelectOption(
-            label=label,
+            label=tr(label),
             value=value,
             default=value == str(selected_action),
         )
@@ -95,7 +96,7 @@ class RaidControlPlayerSelect(discord.ui.Select):
         selected_user_id: str | None = None,
     ):
         super().__init__(
-            placeholder="Select player...",
+            placeholder=tr("Select player..."),
             min_values=1,
             max_values=1,
             options=build_raid_control_player_options(
@@ -122,7 +123,7 @@ class RaidControlPlayerSelect(discord.ui.Select):
 class RaidControlActionSelect(discord.ui.Select):
     def __init__(self, *, selected_action: str | None = None):
         super().__init__(
-            placeholder="Select action...",
+            placeholder=tr("Select action..."),
             min_values=1,
             max_values=1,
             options=build_raid_control_action_options(

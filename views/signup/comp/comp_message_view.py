@@ -5,6 +5,8 @@ import traceback
 
 import discord
 
+from utils.localization import LocalizedView, tr
+
 from utils.discord_utils import delete_interaction_after
 from utils.permissions import can_manage_raid_tools
 from utils.ui_timing import (
@@ -31,7 +33,7 @@ class CompControlButton(discord.ui.Button):
             if not can_manage_raid_tools(interaction):
                 await send_panel_error(
                     interaction,
-                    "⛔ You do not have access to comp control.",
+                    tr("⛔ You do not have access to comp control."),
                     delete_after=ERROR_MESSAGE_AUTO_DELETE_SECONDS,
                 )
                 return
@@ -39,7 +41,7 @@ class CompControlButton(discord.ui.Button):
             from views.signup.comp.comp_control_view import CompControlView
 
             await interaction.response.send_message(
-                "Comp control panel",
+                tr("Comp control panel"),
                 view=CompControlView(self.raid_id),
                 ephemeral=True,
             )
@@ -59,12 +61,12 @@ class CompControlButton(discord.ui.Button):
 
             await send_panel_error(
                 interaction,
-                f"⚠ Comp Control failed: `{type(e).__name__}: {e}`",
+                tr("⚠ Comp Control failed: `{0}: {1}`", type(e).__name__, e),
                 delete_after=ERROR_MESSAGE_AUTO_DELETE_SECONDS,
             )
 
 
-class CompMessageView(discord.ui.View):
+class CompMessageView(LocalizedView):
     def __init__(self, raid_id: str, *, link: str | None = None):
         super().__init__(timeout=None)
 

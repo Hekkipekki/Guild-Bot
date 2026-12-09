@@ -8,6 +8,7 @@ from utils.ui_timing import (
 )
 from utils.discord_utils import delete_interaction_after
 from utils.panel_helpers import safe_panel_edit
+from utils.localization import tr
 
 
 class BackToCharacterMenuButton(discord.ui.Button):
@@ -19,7 +20,7 @@ class BackToCharacterMenuButton(discord.ui.Button):
         filter_class: str | None = None,
     ):
         super().__init__(
-            label="Back",
+            label=tr("Back"),
             style=discord.ButtonStyle.secondary,
             emoji="↩️",
         )
@@ -34,7 +35,7 @@ class BackToCharacterMenuButton(discord.ui.Button):
         try:
             await safe_panel_edit(
                 interaction,
-                content="Select your saved character:",
+                content=tr("Select your saved character:"),
                 view=CharacterView(
                     self.guild_id,
                     self.user_id,
@@ -51,7 +52,7 @@ class BackToCharacterMenuButton(discord.ui.Button):
         except Exception:
             if not interaction.response.is_done():
                 await interaction.response.send_message(
-                    "⚠ Could not reopen character menu.",
+                    tr("⚠ Could not reopen character menu."),
                     ephemeral=True,
                 )
                 asyncio.create_task(

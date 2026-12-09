@@ -4,6 +4,8 @@ import traceback
 
 import discord
 
+from utils.localization import LocalizedView, tr
+
 from data.signup_store import find_message_signup, load_signups
 from services.raid.raid_cancel_guard_service import cancel_signup_raid_with_guard
 from services.raid.raid_lifecycle_service import is_recurring_signup
@@ -12,7 +14,7 @@ from utils.panel_helpers import send_panel_error, close_panel, safe_panel_edit
 from utils.ui_timing import RAID_CONTROL_AUTO_DELETE_SECONDS
 
 
-class CancelRaidConfirmationView(discord.ui.View):
+class CancelRaidConfirmationView(LocalizedView):
     def __init__(self, raid_id: str, *, is_recurring: bool):
         super().__init__(timeout=120)
         self.raid_id = str(raid_id)
@@ -27,7 +29,7 @@ class CancelRaidConfirmationView(discord.ui.View):
 class CancelAndPlanNextButton(discord.ui.Button):
     def __init__(self, raid_id: str):
         super().__init__(
-            label="Cancel This Raid + Plan Next",
+            label=tr("Cancel This Raid + Plan Next"),
             style=discord.ButtonStyle.danger,
         )
         self.raid_id = str(raid_id)
@@ -43,7 +45,7 @@ class CancelAndPlanNextButton(discord.ui.Button):
 class CancelSeriesButton(discord.ui.Button):
     def __init__(self, raid_id: str, *, is_recurring: bool):
         super().__init__(
-            label="Cancel Series" if is_recurring else "Cancel Raid",
+            label=tr("Cancel Series") if is_recurring else tr("Cancel Raid"),
             style=discord.ButtonStyle.secondary if is_recurring else discord.ButtonStyle.danger,
         )
         self.raid_id = str(raid_id)
@@ -59,7 +61,7 @@ class CancelSeriesButton(discord.ui.Button):
 class KeepRaidButton(discord.ui.Button):
     def __init__(self, raid_id: str):
         super().__init__(
-            label="Keep Raid",
+            label=tr("Keep Raid"),
             style=discord.ButtonStyle.success,
         )
         self.raid_id = str(raid_id)
@@ -69,7 +71,7 @@ class KeepRaidButton(discord.ui.Button):
 
         await safe_panel_edit(
             interaction,
-            content="Raid cancellation aborted.",
+            content=tr("Raid cancellation aborted."),
             view=RaidControlView(self.raid_id),
         )
 
@@ -84,14 +86,14 @@ async def _perform_cancel(
         ok, message = await cancel_signup_raid_with_guard(
             bot=interaction.client,
             raid_id=str(raid_id),
-            cancel_message="Raid has been cancelled.",
+            cancel_message=tr("Raid has been cancelled."),
             plan_next_occurrence=plan_next_occurrence,
         )
 
         if not ok:
             await send_panel_error(
                 interaction,
-                message or "Failed to cancel raid.",
+                message or tr("Failed to cancel raid."),
             )
             return False
 
@@ -116,7 +118,7 @@ async def _perform_cancel(
 
         await send_panel_error(
             interaction,
-            f"⚠ Cancel raid failed: `{type(e).__name__}: {e}`",
+            tr("⚠ Cancel raid failed: `{0}: {1}`", type(e).__name__, e),
         )
         return False
 
@@ -130,14 +132,14 @@ async def handle_cancel_raid(
     signup = find_message_signup(data, str(raid_id))
 
     if not signup:
-        await send_panel_error(interaction, "Raid signup not found.")
+        await send_panel_error(interaction, tr("Raid signup not found."))
         return False
 
     recurring = is_recurring_signup(signup)
     prompt = (
-        "Cancel this raid. Do you still want to plan the next recurring raid?"
+        tr("Cancel this raid. Do you still want to plan the next recurring raid?")
         if recurring
-        else "Are you sure you want to cancel this raid?"
+        else tr("Are you sure you want to cancel this raid?")
     )
 
     await safe_panel_edit(

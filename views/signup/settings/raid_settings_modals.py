@@ -1,6 +1,8 @@
 import asyncio
 import discord
 
+from utils.localization import LocalizedModal, tr
+
 from services.raid.raid_admin_service import (
     update_raid_title,
     update_raid_description,
@@ -31,12 +33,12 @@ async def _refresh_signup_or_fail(
         )
 
         if not refreshed:
-            return False, "Raid updated, but the signup message no longer exists."
+            return False, tr("Raid updated, but the signup message no longer exists.")
 
         return True, None
 
     except Exception as e:
-        return False, f"Raid updated, but failed to refresh signup: {e}"
+        return False, tr("Raid updated, but failed to refresh signup: {0}", e)
 
 
 async def _refresh_comp_safely(
@@ -52,7 +54,7 @@ async def _refresh_comp_safely(
         pass
 
 
-class EditRaidTitleModal(discord.ui.Modal, title="Edit Raid Title"):
+class EditRaidTitleModal(LocalizedModal, title="Edit Raid Title"):
     new_title = discord.ui.TextInput(
         label="Raid Title",
         placeholder="Enter new raid title",
@@ -71,7 +73,7 @@ class EditRaidTitleModal(discord.ui.Modal, title="Edit Raid Title"):
 
         if not ok:
             await interaction.response.send_message(
-                "⚠ Raid signup not found.",
+                tr("⚠ Raid signup not found."),
                 ephemeral=True,
             )
             asyncio.create_task(
@@ -106,7 +108,7 @@ class EditRaidTitleModal(discord.ui.Modal, title="Edit Raid Title"):
 
         await safe_panel_edit(
             interaction,
-            content="Raid title updated.",
+            content=tr("Raid title updated."),
             view=RaidSettingsView(str(self.raid_id)),
         )
         asyncio.create_task(
@@ -117,7 +119,7 @@ class EditRaidTitleModal(discord.ui.Modal, title="Edit Raid Title"):
         )
 
 
-class EditRaidDescriptionModal(discord.ui.Modal, title="Edit Raid Description"):
+class EditRaidDescriptionModal(LocalizedModal, title="Edit Raid Description"):
     new_description = discord.ui.TextInput(
         label="Raid Description",
         placeholder="Enter new description",
@@ -138,7 +140,7 @@ class EditRaidDescriptionModal(discord.ui.Modal, title="Edit Raid Description"):
 
         if not ok:
             await interaction.response.send_message(
-                "⚠ Raid signup not found.",
+                tr("⚠ Raid signup not found."),
                 ephemeral=True,
             )
             asyncio.create_task(
@@ -173,7 +175,7 @@ class EditRaidDescriptionModal(discord.ui.Modal, title="Edit Raid Description"):
 
         await safe_panel_edit(
             interaction,
-            content="Raid description updated.",
+            content=tr("Raid description updated."),
             view=RaidSettingsView(str(self.raid_id)),
         )
         asyncio.create_task(
@@ -184,7 +186,7 @@ class EditRaidDescriptionModal(discord.ui.Modal, title="Edit Raid Description"):
         )
 
 
-class EditRaidLeaderModal(discord.ui.Modal, title="Edit Raid Leader"):
+class EditRaidLeaderModal(LocalizedModal, title="Edit Raid Leader"):
     new_leader = discord.ui.TextInput(
         label="Raid Leader",
         placeholder="Enter new raid leader text",
@@ -203,7 +205,7 @@ class EditRaidLeaderModal(discord.ui.Modal, title="Edit Raid Leader"):
 
         if not ok:
             await interaction.response.send_message(
-                "⚠ Raid signup not found.",
+                tr("⚠ Raid signup not found."),
                 ephemeral=True,
             )
             asyncio.create_task(
@@ -238,7 +240,7 @@ class EditRaidLeaderModal(discord.ui.Modal, title="Edit Raid Leader"):
 
         await safe_panel_edit(
             interaction,
-            content="Raid leader updated.",
+            content=tr("Raid leader updated."),
             view=RaidSettingsView(str(self.raid_id)),
         )
         asyncio.create_task(
@@ -249,7 +251,7 @@ class EditRaidLeaderModal(discord.ui.Modal, title="Edit Raid Leader"):
         )
 
 
-class EditRaidDateModal(discord.ui.Modal, title="Edit Raid Date"):
+class EditRaidDateModal(LocalizedModal, title="Edit Raid Date"):
     new_date = discord.ui.TextInput(
         label="Raid Date",
         placeholder="YYYY-MM-DD",
@@ -303,7 +305,7 @@ class EditRaidDateModal(discord.ui.Modal, title="Edit Raid Date"):
 
         await safe_panel_edit(
             interaction,
-            content=f"Raid date updated to <t:{updated_ts}:D>.",
+            content=tr("Raid date updated to <t:{0}:D>.", updated_ts),
             view=RaidSettingsView(str(self.raid_id)),
         )
         asyncio.create_task(
@@ -314,7 +316,7 @@ class EditRaidDateModal(discord.ui.Modal, title="Edit Raid Date"):
         )
 
 
-class EditRaidTimeModal(discord.ui.Modal, title="Edit Raid Time"):
+class EditRaidTimeModal(LocalizedModal, title="Edit Raid Time"):
     new_time = discord.ui.TextInput(
         label="Raid Time",
         placeholder="HH:MM",
@@ -368,7 +370,7 @@ class EditRaidTimeModal(discord.ui.Modal, title="Edit Raid Time"):
 
         await safe_panel_edit(
             interaction,
-            content=f"Raid time updated to <t:{updated_ts}:t>.",
+            content=tr("Raid time updated to <t:{0}:t>.", updated_ts),
             view=RaidSettingsView(str(self.raid_id)),
         )
         asyncio.create_task(

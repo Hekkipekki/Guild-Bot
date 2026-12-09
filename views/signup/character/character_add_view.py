@@ -1,5 +1,7 @@
 import asyncio
 import discord
+
+from utils.localization import LocalizedModal, LocalizedView, tr
 import config
 
 from logic.player_specializations import spec_choices
@@ -36,7 +38,7 @@ def prettify_character_name(spec: str, wow_class: str) -> str:
     return f"{pretty_spec} {wow_class}"
 
 
-class NewCharacterNameModal(discord.ui.Modal):
+class NewCharacterNameModal(LocalizedModal):
     def __init__(
         self,
         guild_id: int,
@@ -47,7 +49,7 @@ class NewCharacterNameModal(discord.ui.Modal):
         role: str,
         filter_class: str | None = None,
     ):
-        super().__init__(title="Set Character Name")
+        super().__init__(title=tr("Set Character Name"))
 
         self.guild_id = guild_id
         self.user_id = user_id
@@ -60,8 +62,8 @@ class NewCharacterNameModal(discord.ui.Modal):
         default_name = prettify_character_name(selected_spec, selected_class)
 
         self.name_input = discord.ui.TextInput(
-            label="Character Name",
-            placeholder="Enter your character name",
+            label=tr("Character Name"),
+            placeholder=tr("Enter your character name"),
             default=default_name,
             max_length=32,
             required=True,
@@ -85,7 +87,7 @@ class NewCharacterNameModal(discord.ui.Modal):
             from views.signup.character.character_select_view import CharacterView
 
             await interaction.response.send_message(
-                f"⚠ **{char['name']}** is already saved.",
+                tr("⚠ **{0}** is already saved.", char['name']),
                 ephemeral=True,
             )
             asyncio.create_task(
@@ -106,7 +108,7 @@ class NewCharacterNameModal(discord.ui.Modal):
 
         if not ok:
             await interaction.response.send_message(
-                "⚠ Raid signup no longer exists.",
+                tr("⚠ Raid signup no longer exists."),
                 ephemeral=True,
             )
             asyncio.create_task(
@@ -144,7 +146,7 @@ class AddCharacterClassSelect(discord.ui.Select):
         ]
 
         super().__init__(
-            placeholder="Select class to add",
+            placeholder=tr("Select class to add"),
             options=options,
             min_values=1,
             max_values=1,
@@ -155,7 +157,7 @@ class AddCharacterClassSelect(discord.ui.Select):
 
         await safe_panel_edit(
             interaction,
-            content=f"Choose a spec for **{selected_class}**:",
+            content=tr("Choose a spec for **{0}**:", selected_class),
             view=AddCharacterSpecView(
                 self.guild_id,
                 self.user_id,
@@ -187,7 +189,7 @@ class AddCharacterSpecSelect(discord.ui.Select):
         options = spec_options(spec_choices(selected_class))
 
         super().__init__(
-            placeholder=f"Select spec for {selected_class}",
+            placeholder=tr("Select spec for {0}", selected_class),
             options=options,
             min_values=1,
             max_values=1,
@@ -209,7 +211,7 @@ class AddCharacterSpecSelect(discord.ui.Select):
         )
 
 
-class AddCharacterClassView(discord.ui.View):
+class AddCharacterClassView(LocalizedView):
     def __init__(
         self,
         guild_id: int,
@@ -248,7 +250,7 @@ class AddCharacterClassView(discord.ui.View):
         )
 
 
-class AddCharacterSpecView(discord.ui.View):
+class AddCharacterSpecView(LocalizedView):
     def __init__(
         self,
         guild_id: int,

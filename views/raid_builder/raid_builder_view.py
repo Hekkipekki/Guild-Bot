@@ -1,5 +1,7 @@
 import discord
 
+from utils.localization import LocalizedView, tr
+
 from services.raid.raid_template_service import overwrite_template
 from utils.emoji_helpers import parse_button_emoji
 from utils.panel_helpers import safe_panel_edit, send_panel_error
@@ -11,7 +13,7 @@ from views.raid_builder.raid_builder_selects import RaidTemplateSelect
 from views.raid_builder.raid_builder_steps import RaidStep, show_raid_step
 
 
-class RaidTemplateView(discord.ui.View):
+class RaidTemplateView(LocalizedView):
     def __init__(self, draft: RaidDraft, *, deleting: bool = False):
         super().__init__(timeout=RAID_BUILDER_PANEL_AUTO_DELETE_SECONDS)
         self.draft = draft
@@ -23,14 +25,14 @@ class RaidTemplateView(discord.ui.View):
     @discord.ui.button(label="Delete a Template", row=1)
     async def delete_template(self, interaction: discord.Interaction, _button: discord.ui.Button):
         await safe_panel_edit(
-            interaction, content="Select a template to delete.", view=RaidTemplateView(self.draft, deleting=True),
+            interaction, content=tr("Select a template to delete."), view=RaidTemplateView(self.draft, deleting=True),
         )
 
     @discord.ui.button(label="Back", row=1)
     async def back(self, interaction: discord.Interaction, _button: discord.ui.Button):
         if self.deleting:
             await safe_panel_edit(
-                interaction, content="Select a saved raid template.", view=RaidTemplateView(self.draft),
+                interaction, content=tr("Select a saved raid template."), view=RaidTemplateView(self.draft),
             )
         else:
             await show_raid_step(interaction, self.draft, RaidStep.RAID)
@@ -46,13 +48,13 @@ async def show_raid_overview(
     )
 
 
-class RaidBuilderView(discord.ui.View):
+class RaidBuilderView(LocalizedView):
     def __init__(self, draft: RaidDraft, *, existing_template_name: str | None = None):
         super().__init__(timeout=RAID_BUILDER_PANEL_AUTO_DELETE_SECONDS)
         self.draft = draft
         self.existing_template_name = existing_template_name
         if existing_template_name:
-            self.overwrite.label = f"Overwrite: {existing_template_name[:40]}"
+            self.overwrite.label = tr("Overwrite: {0}", existing_template_name[:40])
         else:
             self.remove_item(self.overwrite)
 
@@ -104,6 +106,6 @@ class RaidBuilderView(discord.ui.View):
     async def overwrite(self, interaction: discord.Interaction, _button: discord.ui.Button):
         name = self.existing_template_name
         if not name or not overwrite_template(self.draft.guild_id, name, self.draft.data):
-            await send_panel_error(interaction, "This template could not be overwritten.")
+            await send_panel_error(interaction, tr("This template could not be overwritten."))
             return
-        await show_raid_overview(interaction, self.draft, content="Template overwritten.")
+        await show_raid_overview(interaction, self.draft, content=tr("Template overwritten."))

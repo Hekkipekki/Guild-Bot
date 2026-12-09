@@ -9,6 +9,7 @@ from logic.embed.player_formatting import (
     get_player_display_text,
 )
 from utils.emoji_helpers import get_spec_emoji_text
+from utils.localization import tr
 
 
 def _chip(text: str) -> str:
@@ -112,7 +113,7 @@ def build_compact_signup_embed(
     users = signup.get("users", {})
     roster = rebuild_roster(users, use_legacy_role_limits=not signup.get("raid_type"))
 
-    leader_text = signup.get("leader", "Raid Leader")
+    leader_text = signup.get("leader", tr("Raid Leader"))
     start_ts = signup.get("start_ts")
 
     tanks = roster["roles"]["Tank"]
@@ -135,16 +136,16 @@ def build_compact_signup_embed(
     leader_icon = "🏳️"
     clock_icon = "🕒"
 
-    signup_icon = _summary_icon("Signups", "👥")
-    calendar_icon = _summary_icon("Calendar", "📅")
-    countdown_icon = _summary_icon("Countdown", "⏳")
+    signup_icon = _summary_icon(tr("Signups"), "👥")
+    calendar_icon = _summary_icon(tr("Calendar"), "📅")
+    countdown_icon = _summary_icon(tr("Countdown"), "⏳")
     dps_icon = _summary_icon("DPS", "⚔️")
     tank_icon = _summary_icon("Tank", "🛡️")
-    healer_icon = _summary_icon("Healer", "➕")
-    late_icon = _summary_icon("Late", "⏰")
-    tentative_icon = _summary_icon("Tentative", "❔")
-    absence_icon = _summary_icon("Absence", "❌")
-    bench_icon = _summary_icon("Bench", "🪑")
+    healer_icon = _summary_icon(tr("Healer"), "➕")
+    late_icon = _summary_icon(tr("Late"), "⏰")
+    tentative_icon = _summary_icon(tr("Tentative"), "❔")
+    absence_icon = _summary_icon(tr("Absence"), "❌")
+    bench_icon = _summary_icon(tr("Bench"), "🪑")
 
     embed = discord.Embed(
         title=title,
@@ -198,7 +199,7 @@ def build_compact_signup_embed(
     _add_roster_field(
         embed,
         icon=dps_icon,
-        title=f"DPS ({melee_count}M - {ranged_count}R)",
+        title=tr("DPS ({0}M - {1}R)", melee_count, ranged_count),
         entries=dps,
         inline=True,
     )
@@ -206,7 +207,7 @@ def build_compact_signup_embed(
     _add_roster_field(
         embed,
         icon=tank_icon,
-        title=f"Tanks ({len(tanks)})",
+        title=tr("Tanks ({0})", len(tanks)),
         entries=tanks,
         inline=True,
     )
@@ -214,7 +215,7 @@ def build_compact_signup_embed(
     _add_roster_field(
         embed,
         icon=healer_icon,
-        title=f"Healers ({len(healers)})",
+        title=tr("Healers ({0})", len(healers)),
         entries=healers,
         inline=True,
     )
@@ -225,7 +226,7 @@ def build_compact_signup_embed(
     _add_roster_field(
         embed,
         icon=late_icon,
-        title=f"Late ({len(roster['late'])})",
+        title=tr("Late ({0})", len(roster['late'])),
         entries=roster["late"],
         inline=True,
     )
@@ -233,7 +234,7 @@ def build_compact_signup_embed(
     _add_roster_field(
         embed,
         icon=tentative_icon,
-        title=f"Tentative ({len(roster['tentative'])})",
+        title=tr("Tentative ({0})", len(roster['tentative'])),
         entries=roster["tentative"],
         inline=True,
     )
@@ -241,7 +242,7 @@ def build_compact_signup_embed(
     _add_roster_field(
         embed,
         icon=absence_icon,
-        title=f"Absence ({len(roster['absence'])})",
+        title=tr("Absence ({0})", len(roster['absence'])),
         entries=roster["absence"],
         inline=True,
     )
@@ -250,10 +251,10 @@ def build_compact_signup_embed(
         _add_roster_field(
             embed,
             icon=bench_icon,
-            title=f"Bench ({len(roster['bench'])})",
+            title=tr("Bench ({0})", len(roster['bench'])),
             entries=roster["bench"],
             inline=False,
         )
 
-    embed.set_footer(text="Signup theme: Compact")
+    embed.set_footer(text=tr("Signup theme: Compact"))
     return embed

@@ -1,6 +1,8 @@
 import asyncio
 
 import discord
+
+from utils.localization import activate_language
 from discord import app_commands
 from discord.ext import commands
 
@@ -15,6 +17,7 @@ class HelpCommands(commands.Cog):
 
     @app_commands.command(name="help", description="Open the bot help panel.")
     async def help_panel(self, interaction: discord.Interaction):
+        activate_language(interaction.guild_id)
         await interaction.response.send_message(
             embed=build_help_home_embed(),
             view=HelpView(),

@@ -1,4 +1,6 @@
 import discord
+
+from utils.localization import activate_language, tr
 from discord.ext import commands
 
 from constants.raid_types import RAID_TYPES
@@ -52,7 +54,7 @@ class SignupCommands(commands.Cog):
         if not ok:
             await self._send_temporary_confirmation(
                 ctx,
-                "⚠ Failed to create signup message.",
+                tr("⚠ Failed to create signup message."),
             )
 
     @commands.command()
@@ -60,6 +62,7 @@ class SignupCommands(commands.Cog):
     @commands.has_permissions(administrator=True)
     @commands.bot_has_permissions(manage_messages=True, read_message_history=True)
     async def nuke(self, ctx: commands.Context):
+        activate_language(getattr(ctx.guild, "id", None))
         await self._delete_command_message(ctx)
 
         deleted_messages = await ctx.channel.purge(limit=1000)
@@ -67,38 +70,40 @@ class SignupCommands(commands.Cog):
 
         await self._send_temporary_confirmation(
             ctx,
-            f"💣 Deleted {len(deleted_messages)} messages from this channel.",
+            tr("💣 Deleted {0} messages from this channel.", len(deleted_messages)),
         )
 
     @nuke.error
     async def nuke_error(self, ctx: commands.Context, error: commands.CommandError) -> None:
+        activate_language(getattr(ctx.guild, "id", None))
         if isinstance(error, commands.NoPrivateMessage):
-            await ctx.send("Use `!nuke` in a server text channel.")
+            await ctx.send(tr("Use `!nuke` in a server text channel."))
         elif isinstance(error, commands.MissingPermissions):
-            await ctx.send("You need the Discord Administrator permission to use `!nuke`.")
+            await ctx.send(tr("You need the Discord Administrator permission to use `!nuke`."))
         elif isinstance(error, commands.BotMissingPermissions) or isinstance(
             getattr(error, "original", None), discord.Forbidden,
         ):
-            await ctx.send("I need Manage Messages and Read Message History in this channel to use `!nuke`.")
+            await ctx.send(tr("I need Manage Messages and Read Message History in this channel to use `!nuke`."))
 
     @commands.command()
     @commands.guild_only()
     @commands.has_permissions(administrator=True)
     async def template(self, ctx: commands.Context, size: str | None = None):
+        activate_language(getattr(ctx.guild, "id", None))
         raid_types = {str(capacity): raid_type for raid_type, (_, capacity) in RAID_TYPES.items()}
         reference = ctx.message.reference
         if reference and reference.message_id:
             data = load_signups(ctx.guild.id)
             signup = find_message_signup(data, reference.message_id)
             if not signup or str(signup.get("channel_id")) != str(ctx.channel.id):
-                await ctx.send("Reply to an active Guild Bot signup in this channel, or use `!template 10`, `20`, or `40`.")
+                await ctx.send(tr("Reply to an active Guild Bot signup in this channel, or use `!template 10`, `20`, or `40`."))
                 return
             if signup.get("comp_message_id"):
-                await ctx.send("This raid already has a posted comp. Cancel that comp before seeding its signup.")
+                await ctx.send(tr("This raid already has a posted comp. Cancel that comp before seeding its signup."))
                 return
             raid_size = RAID_TYPES.get(signup.get("raid_type"), ("", 10))[1]
             if size is not None and size != str(raid_size):
-                await ctx.send(f"This signup is for {raid_size} players. Reply with `!template` to use its raid size.")
+                await ctx.send(tr("This signup is for {0} players. Reply with `!template` to use its raid size.", raid_size))
                 return
             users = {user_id: entry for user_id, entry in signup.get("users", {}).items()
                      if not is_fake_signup_user(user_id)}
@@ -106,15 +111,15 @@ class SignupCommands(commands.Cog):
             save_signups(data, ctx.guild.id)
             refreshed = await refresh_signup_message_by_id(ctx.channel, reference.message_id)
             await self._delete_command_message(ctx)
-            message = f"Added {raid_size + 5} fictional signups."
+            message = tr("Added {0} fictional signups.", raid_size + 5)
             if not refreshed:
-                message += " The roster was saved, but I could not refresh the signup message."
+                message += tr(" The roster was saved, but I could not refresh the signup message.")
             await self._send_temporary_confirmation(ctx, message)
             return
 
         raid_type = raid_types.get(size or "10")
         if raid_type is None:
-            await ctx.send("Use `!template 10`, `!template 20`, or `!template 40`.")
+            await ctx.send(tr("Use `!template 10`, `!template 20`, or `!template 40`."))
             return
         signup = build_template_signup(ctx.guild.id, ctx.channel.id, raid_type)
         await self._post_signup(ctx, signup)

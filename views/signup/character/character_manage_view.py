@@ -1,6 +1,8 @@
 import asyncio
 import discord
 
+from utils.localization import LocalizedView, tr
+
 from services.character.character_service import (
     get_user_characters,
     remove_user_character,
@@ -49,14 +51,14 @@ class RemoveCharacterSelect(discord.ui.Select):
         if not options:
             options.append(
                 discord.SelectOption(
-                    label="No saved characters",
+                    label=tr("No saved characters"),
                     value="none",
                     emoji="📭",
                 )
             )
 
         super().__init__(
-            placeholder="Select character to remove",
+            placeholder=tr("Select character to remove"),
             options=options,
             min_values=1,
             max_values=1,
@@ -77,7 +79,7 @@ class RemoveCharacterSelect(discord.ui.Select):
         except ValueError:
             await safe_panel_edit(
                 interaction,
-                content="⚠ Invalid character selection.",
+                content=tr("⚠ Invalid character selection."),
                 view=ManageCharactersView(
                     self.guild_id,
                     self.user_id,
@@ -93,7 +95,7 @@ class RemoveCharacterSelect(discord.ui.Select):
         if not (0 <= selected_index < len(self.filtered_characters)):
             await safe_panel_edit(
                 interaction,
-                content="⚠ Character not found.",
+                content=tr("⚠ Character not found."),
                 view=ManageCharactersView(
                     self.guild_id,
                     self.user_id,
@@ -117,7 +119,7 @@ class RemoveCharacterSelect(discord.ui.Select):
         if real_index is None:
             await safe_panel_edit(
                 interaction,
-                content="⚠ Character not found.",
+                content=tr("⚠ Character not found."),
                 view=ManageCharactersView(
                     self.guild_id,
                     self.user_id,
@@ -134,7 +136,7 @@ class RemoveCharacterSelect(discord.ui.Select):
         if not removed:
             await safe_panel_edit(
                 interaction,
-                content="⚠ Could not remove character.",
+                content=tr("⚠ Could not remove character."),
                 view=ManageCharactersView(
                     self.guild_id,
                     self.user_id,
@@ -149,7 +151,7 @@ class RemoveCharacterSelect(discord.ui.Select):
 
         await safe_panel_edit(
             interaction,
-            content=f"🗑 Removed **{char_to_remove['name']}**",
+            content=tr("🗑 Removed **{0}**", char_to_remove['name']),
             view=ManageCharactersView(
                 self.guild_id,
                 self.user_id,
@@ -162,7 +164,7 @@ class RemoveCharacterSelect(discord.ui.Select):
         )
 
 
-class ManageCharactersView(discord.ui.View):
+class ManageCharactersView(LocalizedView):
     def __init__(
         self,
         guild_id: int,

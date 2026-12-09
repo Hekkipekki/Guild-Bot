@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import discord
 
+from utils.localization import LocalizedView, activate_language, tr
+
 from services.raid.raid_control_service import get_players
 from utils.permissions import can_manage_raid_tools
 
@@ -40,7 +42,7 @@ from views.signup.raid_control.raid_control_notes import (
 )
 
 
-class RaidControlView(discord.ui.View):
+class RaidControlView(LocalizedView):
     def __init__(self, raid_id: str, *, player_offset: int = 0, selected_action: str | None = None):
         super().__init__(timeout=120)
 
@@ -83,22 +85,23 @@ class RaidControlView(discord.ui.View):
 
         if last_page:
             self.add_item(RaidControlPlayerPageButton(
-                label="Previous Players", offset=max(0, self.player_offset - 25), disabled=self.player_offset == 0,
+                label=tr("Previous Players"), offset=max(0, self.player_offset - 25), disabled=self.player_offset == 0,
             ))
             self.add_item(RaidControlPlayerPageButton(
-                label="Next Players", offset=page_end, disabled=self.player_offset == last_page,
+                label=tr("Next Players"), offset=page_end, disabled=self.player_offset == last_page,
             ))
 
     async def show_player_page(self, interaction: discord.Interaction, offset: int):
         await safe_panel_edit(
-            interaction, content="Raid control panel",
+            interaction, content=tr("Raid control panel"),
             view=RaidControlView(self.raid_id, player_offset=offset, selected_action=self.selected_action),
         )
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        activate_language(interaction.guild_id)
         if can_manage_raid_tools(interaction):
             return True
-        await send_panel_error(interaction, "You do not have access to raid control.")
+        await send_panel_error(interaction, tr("You do not have access to raid control."))
         return False
 
     async def try_apply_action(
@@ -108,7 +111,7 @@ class RaidControlView(discord.ui.View):
         if not can_manage_raid_tools(interaction):
             await send_panel_error(
                 interaction,
-                "You do not have access to raid control.",
+                tr("You do not have access to raid control."),
             )
             return
 
@@ -122,7 +125,7 @@ class RaidControlView(discord.ui.View):
             from views.signup.raid_control.raid_control_spec_view import RaidControlSpecSelectView
 
             await safe_panel_edit(
-                interaction, content="Choose a spec and role for this player for this raid.",
+                interaction, content=tr("Choose a spec and role for this player for this raid."),
                 view=RaidControlSpecSelectView(self.raid_id, self.selected_user_id, player_offset=self.player_offset),
             )
             return
@@ -138,7 +141,7 @@ class RaidControlView(discord.ui.View):
         if not ok:
             await send_panel_error(
                 interaction,
-                "Could not apply raid control action.",
+                tr("Could not apply raid control action."),
             )
             return
 
@@ -150,12 +153,12 @@ class RaidControlView(discord.ui.View):
         if not refreshed:
             await send_panel_error(
                 interaction,
-                "Raid updated, but failed to refresh signup message.",
+                tr("Raid updated, but failed to refresh signup message."),
             )
             return
 
         await safe_panel_edit(
             interaction,
-            content="Raid control updated.",
+            content=tr("Raid control updated."),
             view=RaidControlView(self.raid_id, player_offset=self.player_offset),
         )

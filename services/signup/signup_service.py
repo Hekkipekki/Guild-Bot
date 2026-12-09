@@ -3,6 +3,7 @@ import time
 import config
 from data.signup_store import load_signups, save_signups, find_message_signup
 from logic.player_specializations import spec_roles
+from utils.localization import tr
 
 
 NOTE_REQUIRED_STATUSES = {"late", "tentative", "absence"}
@@ -28,18 +29,18 @@ def _validate_signup_entry_for_status(
     create: bool = True,
 ) -> tuple[dict | None, str | None]:
     if not signup:
-        return None, "⚠ Raid signup not found."
+        return None, tr("⚠ Raid signup not found.")
 
     entry = _get_user_entry(signup, user_id, create=create)
     if entry is None:
-        return None, "⚠ Signup entry not found."
+        return None, tr("⚠ Signup entry not found.")
 
     selected_class = entry.get("class")
     if selected_class and selected_class not in config.CLASSES:
         return None, "Please select a class available in WoW Forever."
 
     if entry.get("spec") in ("", "Unknown", None):
-        return None, "⚠ Please select your class first from the dropdown."
+        return None, tr("⚠ Please select your class first from the dropdown.")
 
     return entry, None
 
@@ -115,7 +116,7 @@ def set_user_status_with_note(
 
     cleaned_note = note.strip()
     if status in NOTE_REQUIRED_STATUSES and not cleaned_note:
-        return False, "⚠ A note is required for Tentative or Absence."
+        return False, tr("⚠ A note is required for Tentative or Absence.")
 
     if display_name:
         entry["display_name"] = display_name

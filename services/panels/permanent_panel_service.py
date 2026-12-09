@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Awaitable, Callable, Iterable
 
 import discord
+from utils.localization import activate_language, tr
 
 
 PanelPrepareHook = Callable[[discord.Guild, discord.abc.Messageable], Awaitable[None]]
@@ -32,8 +33,8 @@ async def _panel_result(message: discord.Message, definition: PermanentPanelDefi
         try:
             await message.pin(reason="Guild profession directory")
         except discord.HTTPException:
-            warning = " The bot could not pin this message. Check its Pin Messages permission."
-    return True, f"{definition.label} panel {verb}.{warning}"
+            warning = tr(" The bot could not pin this message. Check its Pin Messages permission.")
+    return True, tr("{0} panel {1}.{2}", definition.label, verb, warning)
 
 
 def _candidate_message_ids(values: Iterable[int | str | None]) -> list[int]:
@@ -70,20 +71,21 @@ async def ensure_permanent_panel(
     definition: PermanentPanelDefinition,
 ) -> tuple[bool, str]:
     del bot  # Reserved for future shared lifecycle hooks.
+    activate_language(guild.id)
 
     channel_id = definition.get_channel_id(guild.id)
     if not channel_id:
-        return False, f"No {definition.label} channel configured."
+        return False, tr("No {0} channel configured.", definition.label)
 
     channel = await _resolve_channel(guild, channel_id)
     if channel is None or not hasattr(channel, "fetch_message") or not hasattr(channel, "send"):
-        return False, f"Configured {definition.label} channel not found."
+        return False, tr("Configured {0} channel not found.", definition.label)
 
     if definition.prepare is not None:
         try:
             await definition.prepare(guild, channel)
         except Exception as exc:
-            return False, f"Failed to prepare {definition.label} panel: {exc}"
+            return False, tr("Failed to prepare {0} panel: {1}", definition.label, exc)
 
     payload = definition.build_payload(guild)
     edit_payload = dict(payload)
@@ -97,25 +99,25 @@ async def ensure_permanent_panel(
             message = await channel.fetch_message(message_id)
             await message.edit(**edit_payload)
             definition.set_message_id(guild.id, message.id)
-            return await _panel_result(message, definition, "updated")
+            return await _panel_result(message, definition, tr("updated"))
         except discord.NotFound:
             continue
         except discord.Forbidden:
-            return False, f"Failed to update existing {definition.label} panel: missing permissions."
+            return False, tr("Failed to update existing {0} panel: missing permissions.", definition.label)
         except discord.HTTPException as exc:
-            return False, f"Failed to update existing {definition.label} panel: {exc}"
+            return False, tr("Failed to update existing {0} panel: {1}", definition.label, exc)
         except Exception as exc:
-            return False, f"Failed to update existing {definition.label} panel: {exc}"
+            return False, tr("Failed to update existing {0} panel: {1}", definition.label, exc)
 
     definition.set_message_id(guild.id, None)
 
     try:
         message = await channel.send(**send_payload)
         definition.set_message_id(guild.id, message.id)
-        return await _panel_result(message, definition, "posted")
+        return await _panel_result(message, definition, tr("posted"))
     except discord.Forbidden:
-        return False, f"Failed to post {definition.label} panel: missing permissions."
+        return False, tr("Failed to post {0} panel: missing permissions.", definition.label)
     except discord.HTTPException as exc:
-        return False, f"Failed to post {definition.label} panel: {exc}"
+        return False, tr("Failed to post {0} panel: {1}", definition.label, exc)
     except Exception as exc:
-        return False, f"Failed to post {definition.label} panel: {exc}"
+        return False, tr("Failed to post {0} panel: {1}", definition.label, exc)

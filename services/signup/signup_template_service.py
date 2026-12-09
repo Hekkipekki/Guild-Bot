@@ -2,6 +2,7 @@ import random
 import time
 from config import CLASSES
 from logic.player_specializations import spec_choices
+from utils.localization import tr
 
 
 FAKE_NAMES = [
@@ -57,13 +58,13 @@ def build_fake_users(raid_size: int = 10) -> dict:
     tanks, healers = {10: (2, 3), 20: (2, 4), 40: (4, 8)}[raid_size]
     choices = [(wow_class, spec, role) for wow_class in CLASSES for spec, role in spec_choices(wow_class)]
     by_role = {role: [choice for choice in choices if choice[2] == role]
-               for role in ("Tank", "Healer", "Melee", "Ranged")}
+               for role in ("Tank", tr("Healer"), tr("Melee"), tr("Ranged"))}
     dps_count = raid_size - tanks - healers
     melee_count = random.randint(1, dps_count - 1)
     signed = [
         ("sign", player)
-        for role, count in (("Tank", tanks), ("Healer", healers), ("Melee", melee_count),
-                            ("Ranged", dps_count - melee_count))
+        for role, count in (("Tank", tanks), (tr("Healer"), healers), (tr("Melee"), melee_count),
+                            (tr("Ranged"), dps_count - melee_count))
         for player in random.choices(by_role[role], k=count)
     ]
     extra_statuses = ["late", "tentative", "absence", "bench"]

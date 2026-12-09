@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import discord
+from utils.localization import activate_language, tr
 
 from data.guild_data import get_guild_file, read_json, write_json
 from services.panels.permanent_panel_service import PermanentPanelDefinition, ensure_permanent_panel
@@ -53,7 +54,7 @@ def change_recipes(guild_id: int, profession: str, user_id: int, changes: dict[s
 def change_recipe_groups(guild_id: int, user_id: int, changes_by_profession: dict[str, dict[str, bool]]) -> int:
     data = load_professions(guild_id)
     if not changes_by_profession.keys() <= set(available_professions(data["panels"])):
-        raise ValueError("This profession is no longer available in the server's directory.")
+        raise ValueError(tr("This profession is no longer available in the server's directory."))
 
     member = str(user_id)
     changed = 0
@@ -81,12 +82,12 @@ def change_recipe_groups(guild_id: int, user_id: int, changes_by_profession: dic
 def recipe_line(recipe: str, contacts: list[str], limit: int = 6, *, link: bool = False) -> str:
     names = " ".join(f"<@{member}>" for member in contacts[:limit])
     if len(contacts) > limit:
-        names += f" +{len(contacts) - limit} more"
+        names += tr(" +{0} more", len(contacts) - limit)
     label = discord.utils.escape_markdown(recipe)
     if link:
         target = WOWHEAD_RECIPE_LINKS.get(recipe, f"search?q={quote(recipe, safe='')}")
         label = f"[{label}]({WOWHEAD_FOREVER}/{target})"
-    return f"**{label}** · {names or 'No crafter listed'}"
+    return f"**{label}** · {names or tr('No crafter listed')}"
 
 
 def _recipe_groups(profession: str, recipes: dict, *, link: bool = False) -> dict[str, list[str]]:
@@ -100,11 +101,11 @@ def _recipe_groups(profession: str, recipes: dict, *, link: bool = False) -> dic
 
 def build_profession_embed(guild_id: int, key: str) -> discord.Embed:
     data = load_professions(guild_id)
-    embed = discord.Embed(title=PANEL_NAMES[key], color=discord.Color.purple())
+    embed = discord.Embed(title=tr(PANEL_NAMES[key]), color=discord.Color.purple())
     groups = _recipe_groups(key, data["recipes"].get(key, {}))
-    blocks = [f"**{category}**\n" + "\n".join(lines) for category, lines in groups.items()]
-    empty = "No crafters listed yet. Open the catalog to find a recipe or list one you can make."
-    footer = "Open **Find or List Recipes** for the full catalog and crafter directory."
+    blocks = [f"**{tr(category)}**\n" + "\n".join(lines) for category, lines in groups.items()]
+    empty = tr("No crafters listed yet. Open the catalog to find a recipe or list one you can make.")
+    footer = tr("Open **Find or List Recipes** for the full catalog and crafter directory.")
     lines = []
     length = 0
     for line in "\n\n".join(blocks).splitlines():
@@ -124,16 +125,16 @@ def _overview_sections(data: dict):
     for key, specializations in PROFESSION_GROUPS.items():
         blocks = []
         for category, lines in _recipe_groups(key, directory.get(key, {}), link=True).items():
-            label = "General" if category in ("General plans", "General patterns") else category
+            label = tr("General" if category in ("General plans", "General patterns") else category)
             blocks.append((label, lines))
         for specialty in specializations:
             groups = _recipe_groups(specialty, directory.get(specialty, {}), link=True)
             channel_id = panels.get(specialty, {}).get("channel_id")
             for category, lines in groups.items():
                 links = [f"<#{channel_id}>"] if channel_id else []
-                blocks.append((category, [*links, *lines]))
+                blocks.append((tr(category), [*links, *lines]))
             if channel_id and not groups:
-                blocks.append((specialty.title(), [f"<#{channel_id}>", EMPTY_CATEGORY]))
+                blocks.append((specialty.title(), [f"<#{channel_id}>", tr(EMPTY_CATEGORY)]))
         if blocks or key in panels:
             yield PROFESSION_NAMES[key], panels.get(key, {}).get("channel_id"), blocks
 
@@ -144,10 +145,10 @@ def build_overview_embeds(data: dict) -> list[list[discord.Embed]]:
     for profession, channel_id, blocks in _overview_sections(data):
         description = f"<#{channel_id}>" if channel_id else None
         if not blocks:
-            description = "\n".join(filter(None, (description, EMPTY_CATEGORY)))
+            description = "\n".join(filter(None, (description, tr(EMPTY_CATEGORY))))
         card = discord.Embed(title=profession, description=description, color=discord.Color.purple())
         if not messages[0]:
-            card.set_author(name=PANEL_NAMES[OVERVIEW])
+            card.set_author(name=tr(PANEL_NAMES[OVERVIEW]))
         cards = [card]
         for category, lines in blocks:
             # Keep each recipe and its crafters together when a field fills up.
@@ -158,7 +159,7 @@ def build_overview_embeds(data: dict) -> list[list[discord.Embed]]:
                 else:
                     chunks[-1] += f"\n{line}"
             for index, value in enumerate(chunks):
-                label = f"{category} (continued)" if index else category
+                label = tr("{0} (continued)", category) if index else category
                 if len(card.fields) == 25 or len(card) + len(label) + len(value) > 6000:
                     card = discord.Embed(title=profession, color=discord.Color.purple())
                     cards.append(card)
@@ -171,20 +172,20 @@ def build_overview_embeds(data: dict) -> list[list[discord.Embed]]:
             message_length += len(card)
     if not messages[0]:
         messages[0].append(discord.Embed(
-            title=PANEL_NAMES[OVERVIEW], description=EMPTY_OVERVIEW, color=discord.Color.purple(),
+            title=tr(PANEL_NAMES[OVERVIEW]), description=tr(EMPTY_OVERVIEW), color=discord.Color.purple(),
         ))
     return messages
 
 
 def build_overview_pages(data: dict) -> list[str]:
-    title = f"# {PANEL_NAMES[OVERVIEW]}"
+    title = f"# {tr(PANEL_NAMES[OVERVIEW])}"
     pages = [title]
     for profession, channel_id, blocks in _overview_sections(data):
         heading = f"## {profession}"
         if channel_id:
             heading += f" · <#{channel_id}>"
         section_start = f"\n\n{heading}\n"
-        for category, lines in blocks or [("", [EMPTY_CATEGORY])]:
+        for category, lines in blocks or [("", [tr(EMPTY_CATEGORY)])]:
             category_heading = f"**{category}**\n" if category else ""
             prefix = section_start + category_heading
             for line in lines:
@@ -195,7 +196,7 @@ def build_overview_pages(data: dict) -> list[str]:
                 prefix = "\n"
             section_start = "\n\n"
     if pages == [title]:
-        pages[0] += f"\n\n{EMPTY_OVERVIEW}"
+        pages[0] += f"\n\n{tr(EMPTY_OVERVIEW)}"
     return pages
 
 
@@ -225,6 +226,7 @@ async def _remove_panel_messages(channel, message_ids) -> bool:
 async def _refresh_profession_overview(guild, *, bump: bool = False) -> tuple[bool, str]:
     from views.professions.profession_view import ProfessionPublicView
 
+    activate_language(guild.id)
     data = load_professions(guild.id)
     panel = data["panels"][OVERVIEW]
     channel_id = panel["channel_id"]
@@ -233,7 +235,7 @@ async def _refresh_profession_overview(guild, *, bump: bool = False) -> tuple[bo
     new_messages = []
     overview = []
     mentions = discord.AllowedMentions.none()
-    result = "Professions Overview updated."
+    result = tr("Professions Overview updated.")
     try:
         channel = guild.get_channel(channel_id) or await guild.fetch_channel(channel_id)
         bot_member = getattr(guild, "me", None)
@@ -242,7 +244,7 @@ async def _refresh_profession_overview(guild, *, bump: bool = False) -> tuple[bo
             posts = [{"content": None, "embeds": embeds} for embeds in build_overview_embeds(data)]
         else:
             posts = [{"content": content, "embeds": []} for content in build_overview_pages(data)]
-            result += " Grant Embed Links in this channel to use the rich layout."
+            result += tr(" Grant Embed Links in this channel to use the rich layout.")
         for index, payload in enumerate(posts):
             # Recreate the rest in order if a page is missing.
             message = None
@@ -259,11 +261,11 @@ async def _refresh_profession_overview(guild, *, bump: bool = False) -> tuple[bo
             try:
                 await overview[0].pin(reason="Guild profession directory")
             except discord.HTTPException:
-                result += " The bot could not pin this message. Check its Pin Messages permission."
+                result += tr(" The bot could not pin this message. Check its Pin Messages permission.")
         controls = None if new_messages else await _fetch_panel_message(channel, old_controls)
         if controls is None:
             controls = await channel.send(
-                "**Crafting directory**\nFind a crafter or list the recipes you can make.",
+                tr("**Crafting directory**\nFind a crafter or list the recipes you can make."),
                 view=ProfessionPublicView(OVERVIEW),
                 allowed_mentions=mentions,
             )
@@ -271,7 +273,7 @@ async def _refresh_profession_overview(guild, *, bump: bool = False) -> tuple[bo
     except discord.HTTPException:
         if new_messages:
             await _remove_panel_messages(channel, new_messages)
-        return False, "Could not publish the Professions Overview. Check the bot's channel permissions."
+        return False, tr("Could not publish the Professions Overview. Check the bot's channel permissions.")
 
     overview_ids = [message.id for message in overview]
     data = load_professions(guild.id)
@@ -282,7 +284,7 @@ async def _refresh_profession_overview(guild, *, bump: bool = False) -> tuple[bo
     obsolete = set([*old_pages, old_controls]) - set([*overview_ids, controls.id])
     cleanup_ok = await _remove_panel_messages(channel, obsolete)
     if not cleanup_ok:
-        result += " I could not remove some obsolete overview messages."
+        result += tr(" I could not remove some obsolete overview messages.")
     return True, result
 
 
@@ -320,6 +322,7 @@ def _channel_id(key: str, guild_id: int) -> int | None:
 def _panel_payload(key: str, guild: discord.Guild) -> dict:
     from views.professions.profession_view import ProfessionPublicView
 
+    activate_language(guild.id)
     return {
         "embed": build_profession_embed(guild.id, key),
         "view": ProfessionPublicView(key),
@@ -330,7 +333,7 @@ def _panel_payload(key: str, guild: discord.Guild) -> dict:
 def profession_panel(key: str) -> PermanentPanelDefinition:
     return PermanentPanelDefinition(
         key=f"profession:{key}",
-        label=PANEL_NAMES[key],
+        label=tr(PANEL_NAMES[key]),
         get_channel_id=partial(_channel_id, key),
         get_message_ids=partial(_panel_id, key),
         set_message_id=partial(_set_panel_id, key),
@@ -384,7 +387,7 @@ async def configure_profession(bot, guild, key: str, channel_id: int | None) -> 
         else:
             panels.pop(key, None)
             _save(guild.id, data)
-            ok, result = True, f"{PANEL_NAMES[key]} channel cleared."
+            ok, result = True, tr("{0} channel cleared.", tr(PANEL_NAMES[key]))
 
         if key != OVERVIEW and OVERVIEW in panels:
             overview_ok, overview_result = await _refresh_profession_overview(guild)
@@ -397,14 +400,14 @@ async def configure_profession(bot, guild, key: str, channel_id: int | None) -> 
                 channel = guild.get_channel(old_channel_id) or await guild.fetch_channel(old_channel_id)
                 message = await _fetch_panel_message(channel, previous["message_id"])
                 if message:
-                    replacement = f" See <#{channel_id}>." if channel_id else ""
-                    await message.edit(content=f"{PANEL_NAMES[key]} has moved or been disabled.{replacement}", embed=None, view=None)
+                    replacement = tr(" See <#{0}>.", channel_id) if channel_id else ""
+                    await message.edit(content=tr("{0} has moved or been disabled.{1}", tr(PANEL_NAMES[key]), replacement), embed=None, view=None)
                     if message.pinned:
                         await message.unpin(reason="Profession directory moved")
                 if key == OVERVIEW and not await _remove_panel_messages(
                     channel, [*previous.get("extra_message_ids", []), previous.get("controls_message_id")],
                 ):
-                    result += " I could not remove some previous overview messages."
+                    result += tr(" I could not remove some previous overview messages.")
             except discord.HTTPException:
-                result += " I could not retire the previous post."
+                result += tr(" I could not retire the previous post.")
         return result
