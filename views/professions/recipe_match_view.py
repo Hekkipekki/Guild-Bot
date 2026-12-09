@@ -30,6 +30,8 @@ class RecipeListModal(discord.ui.Modal, title="Add recipes by name"):
             self.names.default = text
 
     async def on_submit(self, interaction: discord.Interaction):
+        if not await self.recipe_view.interaction_check(interaction):
+            return
         recipes = CATALOG[self.recipe_view.profession]["recipes"]
         typed = split_recipe_list(self.names.value, recipes)
         if not 1 <= len(typed) <= _BATCH_LIMIT:
@@ -40,6 +42,7 @@ class RecipeListModal(discord.ui.Modal, title="Add recipes by name"):
         await interaction.response.defer()
         view = RecipeMatchView(self.recipe_view, self.names.value, match_recipes(typed, recipes))
         await interaction.edit_original_response(embed=view.embed(), view=view, allowed_mentions=_NO_PINGS)
+        self.recipe_view.reset_idle_timer(interaction)
 
 
 class RecipeMatchSelect(discord.ui.Select):
@@ -116,6 +119,7 @@ class RecipeMatchView(discord.ui.View):
     async def redraw(self, interaction: discord.Interaction):
         self.rebuild()
         await interaction.response.edit_message(embed=self.embed(), view=self, allowed_mentions=_NO_PINGS)
+        self.recipe_view.reset_idle_timer(interaction)
 
     @discord.ui.button(label="Previous", row=4)
     async def previous(self, interaction: discord.Interaction, button: discord.ui.Button):

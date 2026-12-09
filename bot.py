@@ -12,7 +12,7 @@ from services.comp.comp_message_service import build_posted_comp_message
 from services.guild.guild_settings_service import sync_guild_identity
 from services.panels.panel_registry import get_permanent_panels
 from services.panels.permanent_panel_service import ensure_permanent_panel
-from services.professions.profession_service import PANEL_NAMES
+from services.professions.profession_service import PANEL_NAMES, restore_profession_overview
 from views.professions.profession_view import ProfessionPublicView
 from views.signup.comp.comp_message_view import CompMessageView
 from views.signup_views import SignupView
@@ -132,6 +132,13 @@ async def _ensure_permanent_panels() -> None:
                 print(f"[{panel.label}] {guild.name}: {message}")
             except Exception as e:
                 print(f"[{panel.label}] {guild.name}: failed - {e}")
+        try:
+            result = await restore_profession_overview(guild)
+            if result is not None:
+                _, message = result
+                print(f"[Professions Overview] {guild.name}: {message}")
+        except Exception as e:
+            print(f"[Professions Overview] {guild.name}: failed - {e}")
 
 
 async def _sync_application_commands() -> None:

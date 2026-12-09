@@ -1,6 +1,6 @@
 import discord
 
-from services.professions.profession_service import PANEL_NAMES, configure_profession, load_professions
+from services.professions.profession_service import OVERVIEW, PANEL_NAMES, configure_profession, load_professions
 from utils.panel_helpers import send_panel_error
 from utils.ui_timing import SETUP_PANEL_IDLE_SECONDS
 from views.guild_admin.setup_panel import edit_setup_panel
@@ -15,7 +15,8 @@ async def require_server_admin(interaction: discord.Interaction) -> bool:
 
 async def open_profession_setup(interaction: discord.Interaction, key: str | None = None, status: str = ""):
     panels = load_professions(interaction.guild_id)["panels"]
-    lines = ["Choose a profession or the shared overview, then select its text channel."]
+    lines = ["Choose **Professions Overview** to put the directory and its controls in one channel. "
+             "Individual profession channels are optional."]
     if key:
         lines.append(f"**Editing {PANEL_NAMES[key]}**")
     if status:
@@ -74,10 +75,14 @@ class ProfessionSetupView(discord.ui.View):
             await open_profession_setup(interaction, self.key, "Choose a text channel.")
             return
         permissions = channel.permissions_for(guild.me)
-        if not all((permissions.view_channel, permissions.send_messages, permissions.embed_links,
-                    permissions.read_message_history)):
+        if not all((permissions.view_channel, permissions.send_messages, permissions.read_message_history)):
             await open_profession_setup(
-                interaction, self.key, "The bot needs View Channel, Send Messages, Embed Links and Read Message History.",
+                interaction, self.key, "The bot needs View Channel, Send Messages and Read Message History.",
+            )
+            return
+        if self.key != OVERVIEW and not permissions.embed_links:
+            await open_profession_setup(
+                interaction, self.key, "The bot needs Embed Links in this profession channel.",
             )
             return
         result = await configure_profession(interaction.client, guild, self.key, channel_id)

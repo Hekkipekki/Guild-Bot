@@ -1,41 +1,58 @@
+import asyncio
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, PropertyMock, patch
 
+import discord
+
+from cogs.guild_admin import GuildAdminCommands
 from services.professions.profession_service import (
     CATALOG,
     OVERVIEW,
+    build_overview_pages,
+    bump_profession_overview,
     change_recipes,
     configure_profession,
     load_professions,
     refresh_professions,
 )
 from services.professions.recipe_matching import match_recipes, split_recipe_list
-from views.professions.profession_view import ProfessionPublicView, ProfessionRecipeView
+from views.professions.profession_view import ProfessionPublicView, ProfessionRecipeView, RecipeSearchModal
 from views.professions.recipe_match_view import RecipeMatchSelect, RecipeMatchView
+
+
+def _channel(first_message_id: int):
+    messages = {}
+
+    async def send(*args, **kwargs):
+        message = SimpleNamespace(id=first_message_id + len(messages), pinned=False, edit=AsyncMock(), delete=AsyncMock())
+        message.pin = AsyncMock(side_effect=lambda **_: setattr(message, "pinned", True))
+        messages[message.id] = message
+        return message
+
+    channel = SimpleNamespace(fetch_message=AsyncMock(side_effect=messages.__getitem__), send=AsyncMock(side_effect=send))
+    return channel, messages
 
 
 class ProfessionDirectoryTests(unittest.IsolatedAsyncioTestCase):
     async def test_pins_and_updates_both_messages_from_member_claims(self):
         root = self.enterContext(TemporaryDirectory())
         self.enterContext(patch("data.guild_data.GUILDS_ROOT", Path(root)))
-        channels = {}
-        public_messages = {}
-        for channel_id, message_id in ((10, 100), (20, 200)):
-            message = SimpleNamespace(id=message_id, pinned=False, edit=AsyncMock(), pin=AsyncMock())
-            public_messages[channel_id] = message
-            channels[channel_id] = SimpleNamespace(fetch_message=AsyncMock(return_value=message),
-                                                   send=AsyncMock(return_value=message))
+        alchemy_channel, alchemy_messages = _channel(100)
+        overview_channel, overview_messages = _channel(200)
+        channels = {10: alchemy_channel, 20: overview_channel}
         guild = SimpleNamespace(id=9, get_channel=Mock(side_effect=channels.get))
         await configure_profession(None, guild, "alchemy", 10)
         await configure_profession(None, guild, OVERVIEW, 20)
         self.assertEqual(load_professions(9)["panels"]["alchemy"]["message_id"], 100)
         self.assertEqual(load_professions(9)["panels"][OVERVIEW]["message_id"], 200)
-        for message in public_messages.values():
+        self.assertEqual(load_professions(9)["panels"][OVERVIEW]["controls_message_id"], 201)
+        for message in (alchemy_messages[100], overview_messages[200]):
             message.pin.assert_awaited_once()
-            message.pinned = True
+        self.assertNotIn("view", overview_channel.send.await_args_list[0].kwargs)
+        self.assertTrue(overview_channel.send.await_args_list[1].kwargs["view"].is_persistent())
 
         recipe = "Flask of Distilled Wisdom"
         self.assertEqual(change_recipes(9, "alchemy", 42, {recipe: True, "Invalid recipe": True}), 1)
@@ -43,14 +60,18 @@ class ProfessionDirectoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(change_recipes(9, "alchemy", 43, {recipe: True}), 1)
         self.assertEqual(load_professions(99)["recipes"], {})
         self.assertEqual(await refresh_professions(None, guild, "alchemy"), [])
-        for message in public_messages.values():
-            payload = message.edit.await_args.kwargs
-            self.assertIn(f"**{recipe}** · <@42> <@43>", payload["embed"].description)
-            self.assertTrue(payload["view"].is_persistent())
+        profession_payload = alchemy_messages[100].edit.await_args.kwargs
+        self.assertIn(f"**{recipe}** · <@42> <@43>", profession_payload["embed"].description)
+        self.assertTrue(profession_payload["view"].is_persistent())
+        overview_payload = overview_messages[200].edit.await_args.kwargs
+        self.assertIn(f"**{recipe}** · <@42> <@43>", overview_payload["content"])
+        self.assertIsNone(overview_payload["embed"])
+        self.assertIsNone(overview_payload["view"])
+        for payload in (profession_payload, overview_payload):
             self.assertEqual(payload["allowed_mentions"].to_dict(), {"parse": []})
 
         public = ProfessionPublicView("alchemy")
-        interaction = SimpleNamespace(guild_id=9, user=SimpleNamespace(id=42), message=public_messages[10],
+        interaction = SimpleNamespace(guild_id=9, user=SimpleNamespace(id=42), message=alchemy_messages[100],
                                       response=SimpleNamespace(send_message=AsyncMock()))
         await public.open_recipes(interaction)
         payload = interaction.response.send_message.await_args.kwargs
@@ -65,12 +86,131 @@ class ProfessionDirectoryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(change_recipes(9, "alchemy", 42, {recipe: False}), 1)
         self.assertEqual(load_professions(9)["recipes"]["alchemy"][recipe], ["43"])
 
+    async def test_overview_only_uses_all_professions_and_bumps_the_controls_below_it(self):
+        root = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch("data.guild_data.GUILDS_ROOT", Path(root)))
+        channel, messages = _channel(200)
+        guild = SimpleNamespace(id=9, name="Test Guild", get_channel=Mock(return_value=channel))
+        await configure_profession(None, guild, OVERVIEW, 20)
+        interaction = SimpleNamespace(guild_id=9, user=SimpleNamespace(id=42), message=messages[201],
+                                      response=SimpleNamespace(send_message=AsyncMock()))
+        await ProfessionPublicView(OVERVIEW).open_recipes(interaction)
+        view = interaction.response.send_message.await_args.kwargs["view"]
+        self.assertEqual(set(view.choices), set(CATALOG))
+
+        self.assertEqual(change_recipes(9, "alchemy", 42, {"Flask of Distilled Wisdom": True}), 1)
+        self.assertEqual(change_recipes(9, "tailoring", 42, {"Mooncloth Boots": True}), 1)
+        self.assertEqual(await refresh_professions(None, guild, "tailoring"), [])
+        text = messages[200].edit.await_args.kwargs["content"]
+        self.assertIn("## Alchemy", text)
+        self.assertIn("## Tailoring", text)
+        self.assertIn("**Mooncloth Boots** · <@42>", text)
+        self.assertEqual(channel.send.await_count, 2)
+
+        await bump_profession_overview(guild, 999)
+        self.assertEqual(channel.send.await_count, 2)
+        await bump_profession_overview(guild, 20)
+        overview = load_professions(9)["panels"][OVERVIEW]
+        self.assertEqual((overview["message_id"], overview["controls_message_id"]), (202, 203))
+        messages[200].delete.assert_awaited_once()
+        messages[201].delete.assert_awaited_once()
+        messages[202].pin.assert_awaited_once()
+
+    async def test_member_messages_coalesce_into_one_overview_bump(self):
+        cog = GuildAdminCommands(None)
+        self.addCleanup(cog.cog_unload)
+        message = SimpleNamespace(guild=SimpleNamespace(id=9), author=SimpleNamespace(bot=False),
+                                  channel=SimpleNamespace(id=20), webhook_id=None, type=discord.MessageType.default)
+        with patch("cogs.guild_admin.overview_channel_id", return_value=20):
+            await cog.on_message(message)
+            first = cog._overview_bumps[9]
+            await cog.on_message(message)
+            second = cog._overview_bumps[9]
+            self.assertTrue(first.cancelled())
+            self.assertIsNot(first, second)
+            message.author.bot = True
+            await cog.on_message(message)
+            self.assertIs(cog._overview_bumps[9], second)
+
+    def test_long_overview_preserves_all_listings_within_discord_message_limit(self):
+        names = CATALOG["tailoring"]["recipes"]
+        pages = build_overview_pages({
+            "panels": {OVERVIEW: {"channel_id": 20}},
+            "recipes": {"tailoring": {name: ["42"] for name in names}},
+        })
+        self.assertGreater(len(pages), 1)
+        self.assertTrue(all(len(page) <= 2000 and "Tailoring" in page for page in pages))
+        for name in names:
+            self.assertIn(f"**{name}** · <@42>", "\n".join(pages))
+
     def test_catalog_covers_requested_specializations_and_gear_guide_additions(self):
         self.assertTrue({"alchemy", "armorsmith", "weaponsmith", "axesmith", "hammersmith", "swordsmith",
                          "enchanting", "dragonscale", "elemental", "tribal", "tailoring"} <= CATALOG.keys())
         self.assertEqual(CATALOG["alchemy"]["recipes"]["Flask of Distilled Wisdom"], "Flasks")
         self.assertIn("Black Dragonscale Helm", CATALOG["leatherworking"]["recipes"])
         self.assertIn("Mooncloth Boots", CATALOG["tailoring"]["recipes"])
+        self.assertFalse(any("gear guides" in category.casefold()
+                             for profession in CATALOG.values() for category in profession["recipes"].values()))
+
+    async def test_flask_search_fits_on_one_screen_and_broad_search_stays_within_limits(self):
+        root = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch("data.guild_data.GUILDS_ROOT", Path(root)))
+        self.enterContext(patch("services.professions.profession_service.ensure_permanent_panel",
+                                new=AsyncMock(return_value=(True, "posted"))))
+        guild = SimpleNamespace(id=9)
+        await configure_profession(None, guild, "alchemy", 10)
+        view = ProfessionRecipeView(9, 42, "alchemy", ["alchemy"])
+        self.assertIn(view.next_page, view.children)
+        view.query = "flask"
+        view.rebuild()
+        flasks = {name for name in CATALOG["alchemy"]["recipes"] if "flask" in name.casefold()}
+        self.assertEqual(set(view.visible), flasks)
+        self.assertEqual({option.value for option in view.recipe_select.options}, flasks)
+        self.assertNotIn(view.next_page, view.children)
+        self.assertNotIn(view.previous, view.children)
+        self.assertIsNone(view.embed().footer.text)
+        self.assertNotIn("class gear guides", view.embed().description.casefold())
+
+        view.query = "potion"
+        view.rebuild()
+        self.assertEqual(len(view.visible), 25)
+        self.assertGreater(view.result_count, 25)
+        self.assertIn("Try a more specific search", view.embed().description)
+        view.contacts = {name: [str(10**18 + index) for index in range(150)] for name in view.visible}
+        embed = view.embed("Search complete.")
+        self.assertLessEqual(len(embed.description), 4096)
+        for name in view.visible:
+            self.assertIn(name, embed.description)
+
+    async def test_search_and_review_extend_the_same_idle_timer(self):
+        view = ProfessionRecipeView(9, 42, "alchemy", ["alchemy"])
+        original = SimpleNamespace(delete_original_response=AsyncMock())
+        interaction = SimpleNamespace(
+            guild_id=9, user=SimpleNamespace(id=42), delete_original_response=AsyncMock(),
+            response=SimpleNamespace(edit_message=AsyncMock(), is_done=Mock(return_value=False)),
+        )
+        view.reset_idle_timer(original)
+        first_timer = view._idle_task
+        self.assertTrue(await view.interaction_check(interaction))
+        opening_timer = view._idle_task
+        self.assertIsNot(first_timer, opening_timer)
+        await asyncio.gather(first_timer, return_exceptions=True)
+        self.assertTrue(first_timer.cancelled())
+
+        with patch("views.professions.profession_view.PANEL_IDLE_SECONDS", 0):
+            modal = RecipeSearchModal(view)
+            with patch.object(type(modal.keyword), "value", new_callable=PropertyMock, return_value="flask"):
+                await modal.on_submit(interaction)
+            search_timer = view._idle_task
+            review = RecipeMatchView(view, "Major Mana Potion",
+                                     match_recipes(["Major Mana Potion"], CATALOG["alchemy"]["recipes"]))
+            await review.redraw(interaction)
+            await asyncio.gather(opening_timer, search_timer, return_exceptions=True)
+            self.assertTrue(opening_timer.cancelled())
+            self.assertTrue(search_timer.cancelled())
+            await view._idle_task
+        original.delete_original_response.assert_not_awaited()
+        interaction.delete_original_response.assert_awaited_once()
 
     def test_bulk_matching_handles_typos_shorthand_and_ambiguous_names(self):
         recipes = CATALOG["alchemy"]["recipes"]
