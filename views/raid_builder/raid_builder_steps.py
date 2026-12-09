@@ -140,6 +140,19 @@ class RaidStepView(discord.ui.View):
         self.editing = editing
         if step == RaidStep.CHANNEL:
             self.add_item(RaidChannelSelect(draft, editing=editing))
+        elif step == RaidStep.RECURRING:
+            for label, value in (
+                ("One-time Raid", "once"),
+                ("Weekly", "7"),
+                ("Every Two Weeks", "14"),
+                ("Custom Interval", "manual"),
+            ):
+                button = discord.ui.Button(
+                    label=label, row=0,
+                    style=discord.ButtonStyle.primary if value == "once" else discord.ButtonStyle.secondary,
+                )
+                button.callback = self.recurring_callback(value)
+                self.add_item(button)
         else:
             select = discord.ui.Select(placeholder=STEP_LABELS[step], options=self.build_options(), row=0)
             select.callback = self.select_option
@@ -165,27 +178,23 @@ class RaidStepView(discord.ui.View):
                 )
                 for raid_type in RAID_TYPES
             ]
-        if self.step == RaidStep.TIME:
-            current = self.draft.data.get("time")
-            times = sorted({*TIME_OPTIONS, current} if current else TIME_OPTIONS)
-            return [discord.SelectOption(label=value, value=value, default=value == current) for value in times]
-
-        interval = self.draft.data.get("recurring_interval_days") if self.draft.data.get("is_recurring") else None
-        return [
-            discord.SelectOption(label="One-time raid", value="once", default=interval is None),
-            discord.SelectOption(label="Repeat weekly", value="7", default=interval == 7),
-            discord.SelectOption(label="Repeat every two weeks", value="14", default=interval == 14),
-            discord.SelectOption(label="Enter a custom interval", value="manual", default=interval not in (None, 7, 14)),
-        ]
+        current = self.draft.data.get("time")
+        times = sorted({*TIME_OPTIONS, current} if current else TIME_OPTIONS)
+        return [discord.SelectOption(label=value, value=value, default=value == current) for value in times]
 
     async def select_option(self, interaction: discord.Interaction):
-        value = self.select.values[0]
-        if value == "manual":
-            from views.raid_builder.raid_builder_modals import show_manual_step
+        await save_step_value(interaction, self.draft, self.step, self.select.values[0], editing=self.editing)
 
-            await show_manual_step(interaction, self.draft, self.step, editing=self.editing)
-        else:
-            await save_step_value(interaction, self.draft, self.step, value, editing=self.editing)
+    def recurring_callback(self, value: str):
+        async def choose(interaction: discord.Interaction):
+            if value == "manual":
+                from views.raid_builder.raid_builder_modals import show_manual_step
+
+                await show_manual_step(interaction, self.draft, self.step, editing=self.editing)
+            else:
+                await save_step_value(interaction, self.draft, self.step, value, editing=self.editing)
+
+        return choose
 
     async def open_templates(self, interaction: discord.Interaction):
         from views.raid_builder.raid_builder_view import RaidTemplateView

@@ -30,7 +30,6 @@ from views.signup.raid_control.raid_control_actions import (
 )
 
 from views.signup.raid_control.raid_control_buttons import (
-    OpenAttendanceButton,
     OpenRaidSettingsButton,
     PostCompButton,
     CancelRaidButton,
@@ -64,10 +63,6 @@ class RaidControlView(discord.ui.View):
 
         self.add_item(
             OpenRaidSettingsButton(self.raid_id)
-        )
-
-        self.add_item(
-            OpenAttendanceButton(self.raid_id)
         )
 
         self.add_item(

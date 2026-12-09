@@ -13,6 +13,7 @@ from services.guild.guild_settings_service import (
 )
 from services.guild.raid_team_service import (
     DEFAULT_RAID_TEAM_ID,
+    OPEN_RAID_TEAM_ID,
     get_signup_raid_team,
     raid_team_leader_mention,
 )
@@ -101,12 +102,12 @@ def raid_description(raid_data: dict, team: dict | None) -> str:
     if "description" in raid_data:
         return raid_data["description"] or ""
     raid = raid_type_label(raid_data.get("raid_type")) or "the raid"
-    team_name = discord.utils.escape_markdown(team["name"]) if team else "Open signup"
     start = raid_data.get("time")
     when = f" at **{start} Stockholm time**" if start else ""
-    return (
-        f"Sign up with **{team_name}** for **{raid}**{when}. {GENERATED_SIGNUP_GUIDANCE}"
-    )
+    if team and raid_data.get("raid_team_id") != OPEN_RAID_TEAM_ID:
+        team_name = discord.utils.escape_markdown(team["name"])
+        return f"Sign up with **{team_name}** for **{raid}**{when}. {GENERATED_SIGNUP_GUIDANCE}"
+    return f"Sign up for **{raid}**{when}. {GENERATED_SIGNUP_GUIDANCE}"
 
 
 def build_preview_embed(guild: discord.Guild, raid_data: dict) -> discord.Embed:

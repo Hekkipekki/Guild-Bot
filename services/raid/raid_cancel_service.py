@@ -4,7 +4,6 @@ import time
 
 import discord
 
-from data.attendance_store import load_attendance, save_attendance
 from data.signup_store import (
     find_message_signup,
     load_signups,
@@ -79,16 +78,6 @@ async def _delete_message_if_exists(channel, message_id: int | str | None) -> bo
         return False
 
 
-def _remove_attendance_record(raid_id: str, guild_id: int) -> None:
-    attendance = load_attendance(guild_id)
-
-    if raid_id not in attendance:
-        return
-
-    del attendance[raid_id]
-    save_attendance(attendance, guild_id)
-
-
 async def cancel_signup_raid(
     *,
     bot,
@@ -152,7 +141,6 @@ async def cancel_signup_raid(
     )
 
     remove_signup_by_message_id(raid_key, guild.id)
-    _remove_attendance_record(raid_key, guild.id)
 
     await _delete_message_if_exists(channel, signup.get("missing_reminder_message_id"))
     await _delete_message_if_exists(channel, signup.get("signed_reminder_message_id"))

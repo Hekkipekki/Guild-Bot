@@ -13,7 +13,6 @@ from utils.ui_timing import (
 )
 
 from utils.panel_helpers import send_panel_error
-from views.signup.comp.signup_comp_button import PostedCompPreviewButton
 
 
 class CompControlButton(discord.ui.Button):
@@ -66,12 +65,13 @@ class CompControlButton(discord.ui.Button):
 
 
 class CompMessageView(discord.ui.View):
-    def __init__(self, raid_id: str):
+    def __init__(self, raid_id: str, *, link: str | None = None):
         super().__init__(timeout=None)
 
         self.raid_id = str(raid_id)
 
-        self.add_item(PostedCompPreviewButton(self.raid_id))
+        if link:
+            self.add_item(discord.ui.Button(label="Comp", url=link, row=0))
         self.add_item(
             CompControlButton(self.raid_id)
         )

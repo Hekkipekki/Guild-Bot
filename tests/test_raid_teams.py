@@ -4,13 +4,12 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
+from cogs.reminders import _is_signup_eligible_for_reminders
 from data.guild_settings_store import get_guild_settings, update_guild_settings
 from data.scheduling_store import get_panel, load_scheduling
 from data.signup_store import load_signups, save_signups
 from logic.embed.signup_embed import build_signup_embed
 from logic.unassigned import get_unassigned_players
-from services.attendance.attendance_report_service import build_attendance_matrix
-from services.attendance.attendance_service import sync_attendance_from_comp
 from services.guild.raid_team_service import (
     DEFAULT_RAID_TEAM_ID,
     OPEN_RAID_TEAM_ID,
@@ -68,7 +67,7 @@ class RaidTeamIntegrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             save_raid_team_name(self.guild_id, "HYJAL THURSDAYS")
 
-    def test_template_signup_recurring_raid_and_attendance_use_the_selected_team(self):
+    def test_template_signup_and_recurring_raid_use_the_selected_team(self):
         team_id = save_raid_team_name(self.guild_id, "Hyjal Team")
         update_raid_team_members(self.guild_id, team_id, [21, 22], remove=False)
         save_template(self.guild_id, "Thursday", {
@@ -97,16 +96,7 @@ class RaidTeamIntegrationTests(unittest.TestCase):
         self.assertEqual(next_signup["expected_players"], ["21", "22", "23"])
         self.assertEqual(signup["expected_players"], ["21", "22"])
 
-        save_signups({"1": signup}, guild_id=self.guild_id)
-        record = sync_attendance_from_comp(
-            raid_id="1", guild_id=self.guild_id, channel_id=456,
-            comp_message_id=None, comp_data={}, actor_user_id=None,
-        )
-        self.assertEqual(record["raid_team_id"], team_id)
-        self.assertEqual({player["user_id"] for player in build_attendance_matrix(self.guild_id)["players"]},
-                         {"21", "22"})
-
-    def test_open_signup_has_no_expected_roster(self):
+    def test_open_signup_has_no_expected_roster_or_reminders(self):
         ok, signup, error = build_signup_from_raid_data(self.guild_id, {
             "raid_type": "barrow_deeps", "raid_team_id": OPEN_RAID_TEAM_ID,
             "date": "2026-12-10", "time": "19:30", "channel_id": 456,
@@ -114,6 +104,9 @@ class RaidTeamIntegrationTests(unittest.TestCase):
         self.assertTrue(ok, error)
         self.assertEqual(signup["expected_players"], [])
         self.assertEqual(get_unassigned_players(signup), [])
+        signup["users"] = {"21": {"status": "sign"}}
+        self.assertFalse(_is_signup_eligible_for_reminders(signup, 0))
+        self.assertTrue(_is_signup_eligible_for_reminders({**signup, "raid_team_id": DEFAULT_RAID_TEAM_ID}, 0))
 
     def test_default_leaders_are_independent_and_a_signup_leader_can_be_overridden(self):
         hyjal = save_raid_team_name(self.guild_id, "Hyjal Team")

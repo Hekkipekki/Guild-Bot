@@ -3,6 +3,7 @@ import discord
 from discord.ext import commands, tasks
 
 from data.signup_store import load_signups, save_signups
+from services.guild.raid_team_service import OPEN_RAID_TEAM_ID
 from services.reminder.reminder_service import (
     ensure_missing_signup_reminder_state,
     ensure_signed_player_reminder_state,
@@ -69,6 +70,9 @@ def _is_signup_paused(signup: dict, now_ts: int) -> bool:
 
 
 def _is_signup_eligible_for_reminders(signup: dict, now_ts: int) -> bool:
+    if signup.get("raid_team_id") == OPEN_RAID_TEAM_ID:
+        return False
+
     if _is_signup_marked_inactive(signup):
         return False
 
@@ -207,10 +211,7 @@ class ReminderCog(commands.Cog):
             signed_reminder_message_id = signup.get("signed_reminder_message_id")
             comp_message_id = signup.get("comp_message_id")
 
-            # Live hotfix:
-            # Once a comp has been posted / attendance has been created,
-            # stop all signup reminder handling for this raid.
-            if comp_message_id or signup.get("attendance_snapshot_created"):
+            if comp_message_id:
                 if await _delete_stored_reminders(channel, signup):
                     changed = True
                 continue

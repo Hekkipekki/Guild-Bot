@@ -7,6 +7,7 @@ from discord.ext import commands
 import config
 from data.signup_store import load_signups
 from services.bot.command_sync_service import build_command_sync_plan
+from services.comp.comp_message_service import build_posted_comp_message
 from services.guild.guild_settings_service import sync_guild_identity
 from services.panels.panel_registry import get_permanent_panels
 from services.panels.permanent_panel_service import ensure_permanent_panel
@@ -28,7 +29,6 @@ EXTENSIONS = [
     "cogs.guild_admin",
     "cogs.raid_builder",
     "cogs.raid_lifecycle",
-    "cogs.attendance",
     "cogs.help",
     "cogs.scheduling",
 ]
@@ -61,9 +61,9 @@ def _register_persistent_views() -> dict | None:
     return signups
 
 
-def _control_layout(rows: list[dict]) -> list[list[tuple[str | None, str | None]]]:
+def _control_layout(rows: list[dict]) -> list[list[tuple[str | None, str | None, str | None]]]:
     return [
-        [(item.get("custom_id"), item.get("label")) for item in row.get("components", [])]
+        [(item.get("custom_id"), item.get("label"), item.get("url")) for item in row.get("components", [])]
         for row in rows
     ]
 
@@ -79,16 +79,34 @@ async def _refresh_existing_raid_controls(signups: dict) -> None:
         if channel is None:
             continue
 
-        messages = [(raid_id, SignupView)]
+        messages = [(raid_id, False)]
         if signup.get("comp_message_id"):
-            messages.append((signup["comp_message_id"], CompMessageView))
+            messages.append((signup["comp_message_id"], True))
 
-        for message_id, view_type in messages:
+        for message_id, is_comp in messages:
             try:
+                embed = None
+                if is_comp:
+                    comp_data = signup.get("last_comp_data")
+                    if comp_data:
+                        embed, view = build_posted_comp_message(str(raid_id), comp_data)
+                    else:
+                        view = CompMessageView(str(raid_id))
+                else:
+                    view = SignupView(str(raid_id))
                 message = await channel.fetch_message(int(message_id))
-                view = view_type(str(raid_id))
-                if _control_layout([row.to_dict() for row in message.components]) != _control_layout(view.to_components()):
-                    await message.edit(view=view)
+                layout_changed = (
+                    _control_layout([row.to_dict() for row in message.components])
+                    != _control_layout(view.to_components())
+                )
+                description_changed = embed is not None and (
+                    not message.embeds or message.embeds[0].description != embed.description
+                )
+                if layout_changed or description_changed:
+                    if embed is None:
+                        await message.edit(view=view)
+                    else:
+                        await message.edit(view=view, embed=embed)
                     updated += 1
             except discord.NotFound:
                 continue
@@ -208,7 +226,7 @@ async def on_ready():
         await bot.change_presence(
             activity=discord.Activity(
                 type=discord.ActivityType.listening,
-                name="/raid , /setup , /attendance",
+                name="/raid, /setup",
             )
         )
     except Exception as e:

@@ -58,6 +58,6 @@ class SignupView(discord.ui.View):
         self.add_item(
             RaidControlButton(
                 raid_id=self.raid_id,
-                row=2,
+                row=1,
             )
         )

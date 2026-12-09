@@ -2,8 +2,8 @@ import discord
 
 from data.signup_store import load_signups, save_signups, find_message_signup
 from logic.embed.comp_embed import build_comp_embed
-from services.attendance.attendance_service import sync_attendance_from_comp
 from services.comp.comp_description import comp_description
+from services.comp.raidforge_export import build_raidforge_comp_url
 from views.signup.comp.comp_message_view import CompMessageView
 
 
@@ -19,24 +19,16 @@ def _apply_signup_metadata_to_comp_data(signup: dict, comp_data: dict) -> dict:
 def _persist_comp_data(signup: dict, comp_message_id: int | None, comp_data: dict) -> None:
     signup["comp_message_id"] = comp_message_id
     signup["last_comp_data"] = comp_data
-    signup["attendance_snapshot_created"] = True
-    signup["attendance_record_id"] = str(comp_data["raid_id"])
-
-    # Live hotfix:
-    # Reminders should ignore this signup after comp has been posted.
     signup["reminders_disabled"] = True
     signup["reminders_disabled_reason"] = "comp_posted"
 
 
-def _sync_attendance(signup: dict, comp_message_id: int | None, comp_data: dict) -> None:
-    sync_attendance_from_comp(
-        raid_id=comp_data["raid_id"],
-        guild_id=signup.get("guild_id"),
-        channel_id=signup.get("channel_id"),
-        comp_message_id=comp_message_id,
-        comp_data=comp_data,
-        actor_user_id=None,
-    )
+def build_posted_comp_message(raid_id: str, comp_data: dict) -> tuple[discord.Embed, CompMessageView]:
+    link = build_raidforge_comp_url(comp_data)
+    if link and len(link) > 512:
+        # Discord caps link button URLs at 512 characters.
+        return build_comp_embed(comp_data, raidforge_url=link), CompMessageView(raid_id)
+    return build_comp_embed(comp_data), CompMessageView(raid_id, link=link)
 
 
 async def post_comp_message(channel, comp_data: dict) -> tuple[bool, str]:
@@ -49,10 +41,9 @@ async def post_comp_message(channel, comp_data: dict) -> tuple[bool, str]:
 
     comp_data = _apply_signup_metadata_to_comp_data(signup, comp_data)
 
-    embed = build_comp_embed(comp_data)
+    embed, view = build_posted_comp_message(str(raid_id), comp_data)
     mentions = " ".join(comp_data.get("mentions", []))
     message_id = signup.get("comp_message_id")
-    view = CompMessageView(str(raid_id))
 
     try:
         if message_id:
@@ -65,7 +56,6 @@ async def post_comp_message(channel, comp_data: dict) -> tuple[bool, str]:
                 )
 
                 _persist_comp_data(signup, msg.id, comp_data)
-                _sync_attendance(signup, msg.id, comp_data)
                 save_signups(data)
 
                 return True, "Comp updated."
@@ -81,7 +71,6 @@ async def post_comp_message(channel, comp_data: dict) -> tuple[bool, str]:
         )
 
         _persist_comp_data(signup, msg.id, comp_data)
-        _sync_attendance(signup, msg.id, comp_data)
         save_signups(data)
 
         return True, "Comp posted."
@@ -104,9 +93,8 @@ async def refresh_existing_comp_message(channel, raid_id: int | str) -> tuple[bo
         return True, "No existing comp message to refresh."
 
     updated_comp_data = _apply_signup_metadata_to_comp_data(signup, last_comp_data)
-    embed = build_comp_embed(updated_comp_data)
+    embed, view = build_posted_comp_message(str(raid_id), updated_comp_data)
     mentions = " ".join(updated_comp_data.get("mentions", []))
-    view = CompMessageView(str(raid_id))
 
     try:
         msg = await channel.fetch_message(int(comp_message_id))
@@ -117,7 +105,6 @@ async def refresh_existing_comp_message(channel, raid_id: int | str) -> tuple[bo
         )
 
         _persist_comp_data(signup, msg.id, updated_comp_data)
-        _sync_attendance(signup, msg.id, updated_comp_data)
         save_signups(data)
 
         return True, "Comp metadata refreshed."

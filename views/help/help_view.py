@@ -27,8 +27,6 @@ def build_help_home_embed() -> discord.Embed:
             "*Configure the bot for your server*\n\n"
             "⚔️ __**Raid Help**__\n"
             "*Create and manage raids*\n\n"
-            "📊 __**Attendance Help**__\n"
-            "*Understand attendance tracking*\n\n"
             "👤 __**Player Help**__\n"
             "*How to sign up and manage your character*"
         ),
@@ -87,32 +85,11 @@ def build_raid_help_embed() -> discord.Embed:
             "Open raid controls with the **⚙️** below the signup.\n"
             "• Edit raid\n"
             "• Build comp\n"
-            "• Manage attendance\n\n"
+            "• Open the roster from the posted comp.
+
+"
 
             "💡 *All raid information can be edited later in Raid Control.*"
-        ),
-    )
-
-
-def build_attendance_help_embed() -> discord.Embed:
-    return _base_embed(
-        "📊 Attendance Help",
-        (
-            "📌 __**How attendance works**__\n"
-            "Attendance is based on the **posted comp**.\n\n"
-            "📸 __**Snapshot system**__\n"
-            "When a comp is posted, the bot stores:\n"
-            "• **Signed players**\n"
-            "• **Benched players**\n"
-            "• **Late players**\n"
-            "• **Tentative players**\n"
-            "• **Absent players**\n"
-            "• **Not selected / no-sign players**\n\n"
-            "🔄 __**Can it be changed?**__\n"
-            "Admins can edit attendance through Raid Control.\n\n"
-            "📈 __**View attendance**__\n"
-            "Use `/attendance` to see reports.\n\n"
-            "💡 *Attendance always reflects the comp at the time it was posted.*"
         ),
     )
 
@@ -160,8 +137,6 @@ class HelpSectionButton(discord.ui.Button):
             embed = build_setup_help_embed()
         elif self.section == "raid":
             embed = build_raid_help_embed()
-        elif self.section == "attendance":
-            embed = build_attendance_help_embed()
         else:
             embed = build_player_help_embed()
 
@@ -223,7 +198,6 @@ class HelpView(discord.ui.View):
 
         self.add_item(HelpSectionButton("Setup Help", "setup", row=0))
         self.add_item(HelpSectionButton("Raid Help", "raid", row=0))
-        self.add_item(HelpSectionButton("Attendance Help", "attendance", row=0))
         self.add_item(HelpSectionButton("Player Help", "player", row=0))
 
         if current_section is not None:

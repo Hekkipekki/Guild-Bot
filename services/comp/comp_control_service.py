@@ -6,11 +6,9 @@ from typing import Any
 import discord
 
 from constants.raid_types import PARTY_SIZE, raid_group_keys
-from data.attendance_store import load_attendance, save_attendance
 from data.signup_store import find_message_signup, load_signups, save_signups
-from logic.embed.comp_embed import build_comp_embed
 from logic.player_specializations import spec_roles
-from services.comp.comp_message_service import post_comp_message
+from services.comp.comp_message_service import build_posted_comp_message, post_comp_message
 from services.raid.raid_message_cleanup import clear_posted_comp
 from services.signup.signup_refresh_service import refresh_signup_message_by_id
 
@@ -279,19 +277,14 @@ async def apply_comp_player_spec(
         _update_player_spec_in_lists(status_buckets, list(status_buckets), user_id, changes)
     save_signups(data, guild_id)
 
-    attendance = load_attendance(guild_id)
-    attendance_player = attendance.get(str(raid_id), {}).get("players", {}).get(user_id)
-    if isinstance(attendance_player, dict):
-        attendance_player.update(changes)
-        save_attendance(attendance, guild_id)
-
     signup_refreshed = await refresh_signup_message_by_id(channel, int(raid_id))
     try:
         message = await channel.fetch_message(int(comp_message_id))
         latest = find_message_signup(load_signups(guild_id), raid_id) or {}
         if str(latest.get("comp_message_id")) != str(comp_message_id):
             return True, "Spec and role saved for this raid. The posted comp has changed."
-        await message.edit(embed=build_comp_embed(latest["last_comp_data"]))
+        embed, view = build_posted_comp_message(str(raid_id), latest["last_comp_data"])
+        await message.edit(embed=embed, view=view)
     except discord.HTTPException:
         return True, "Spec and role saved for this raid. The posted comp could not be refreshed."
 
@@ -335,9 +328,4 @@ async def cancel_posted_comp(
         clear_posted_comp(signup)
         save_signups(data, guild_id)
 
-    attendance = load_attendance(guild_id)
-    if raid_key in attendance:
-        del attendance[raid_key]
-        save_attendance(attendance, guild_id)
-
-    return True, "Comp cancelled. Attendance snapshot removed."
+    return True, "Comp cancelled."

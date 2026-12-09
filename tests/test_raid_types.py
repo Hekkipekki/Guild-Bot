@@ -4,7 +4,6 @@ from unittest.mock import patch
 from constants.raid_types import RAID_TYPES, raid_group_keys, raid_type_label
 from logic.embed.comp_embed import build_comp_embed
 from logic.embed.signup_embed import build_signup_embed
-from services.attendance.attendance_rules import derive_auto_snapshot_players
 from services.comp.comp_control_service import _add_signed_player, _remove_user_from_comp_lists
 from services.comp.roster_comp_service import analyze_roster_comp
 from services.raid.raid_lifecycle_service import build_next_recurring_signup
@@ -119,9 +118,6 @@ class RaidTypeTests(unittest.TestCase):
                 )
                 self.assertEqual(len(comp["bench_players"]), 42 - size)
                 self.assertIn(raid_type_label(raid_type), str(build_comp_embed(comp).to_dict()))
-                attendance = derive_auto_snapshot_players(comp)
-                self.assertEqual(attendance[str(size - 1)]["attendance_status"], "attending")
-                self.assertEqual(attendance[str(size)]["attendance_status"], "benched")
 
                 _remove_user_from_comp_lists(comp, str(size - 1))
                 _remove_user_from_comp_lists(comp, str(size))

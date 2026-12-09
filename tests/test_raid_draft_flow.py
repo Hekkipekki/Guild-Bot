@@ -8,14 +8,13 @@ from unittest.mock import AsyncMock, Mock, PropertyMock, patch
 import discord
 
 from cogs.raid_builder import RaidBuilderCommands
-from data.attendance_store import load_attendance, save_attendance
 from data.character_store import load_characters, save_characters
 from data.signup_store import load_signups, save_signups
 from services.comp.comp_control_service import apply_comp_player_spec
 from services.guild.raid_team_service import save_raid_team_name, set_raid_team_description, set_raid_team_leader
 from services.raid.raid_lifecycle_service import build_next_recurring_signup
 from views.raid_builder.raid_builder_helpers import RaidDraft, SWEDEN_TZ
-from views.raid_builder.raid_builder_steps import RaidChannelSelect, RaidStep, apply_step_value
+from views.raid_builder.raid_builder_steps import RaidChannelSelect, RaidStep, apply_step_value, build_raid_step
 from views.raid_builder.raid_builder_view import RaidBuilderView
 from views.raid_builder.raid_date_picker import RaidDatePickerView, RaidWeekSelect
 from views.signup.comp.comp_control_view import ApplyCompActionButton, CompActionSelect, CompControlView
@@ -80,8 +79,8 @@ class RaidDraftFlowTests(unittest.IsolatedAsyncioTestCase):
             await interaction.response.send_modal.call_args.args[0].on_value(interaction, "19:37")
 
             recurring = step_edit.call_args.kwargs["view"]
-            with patch.object(discord.ui.Select, "values", new_callable=PropertyMock, return_value=["7"]):
-                await recurring.select.callback(interaction)
+            weekly = next(item for item in recurring.children if item.label == "Weekly")
+            await weekly.callback(interaction)
             review = review_edit.call_args.kwargs["view"]
             self.assertIsInstance(review, RaidBuilderView)
             self.assertEqual(review.draft.data["leader"], "<@321>")
@@ -111,6 +110,19 @@ class RaidDraftFlowTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((signup["raid_team_id"], signup["channel_id"]), (team_id, channel_id))
             self.assertEqual(signup["recurring_interval_days"], 7)
 
+    async def test_one_time_button_proceeds_to_overview_and_clears_interval(self):
+        for editing in (False, True):
+            with self.subTest(editing=editing):
+                draft = RaidDraft(123, 456, {"is_recurring": editing, "recurring_interval_days": 7 if editing else None})
+                _, view = build_raid_step(draft, RaidStep.RECURRING, editing=editing)
+                button = next(item for item in view.children if item.label == "One-time Raid")
+                interaction = SimpleNamespace()
+                with patch("views.raid_builder.raid_builder_view.show_raid_overview", new_callable=AsyncMock) as review:
+                    await button.callback(interaction)
+                    review.assert_awaited_once_with(interaction, draft)
+                self.assertFalse(draft.data["is_recurring"])
+                self.assertIsNone(draft.data["recurring_interval_days"])
+
     async def test_invalid_manual_values_do_not_advance_the_draft(self):
         draft = RaidDraft(123, 456, {"date": "2035-02-01"})
         for step, value in ((RaidStep.DATE, "2035-02-31"), (RaidStep.TIME, "25:00"), (RaidStep.RECURRING, "0")):
@@ -136,9 +148,6 @@ class RaidDraftFlowTests(unittest.IsolatedAsyncioTestCase):
             },
         }
         save_signups({"1": signup, "2": {**signup, "comp_message_id": None}}, guild_id)
-        save_attendance({
-            "1": {"players": {user_id: {**player, "attendance_status": "late", "manual_override": True}}},
-        }, guild_id)
         signup_message = SimpleNamespace(edit=AsyncMock())
         comp_message = SimpleNamespace(edit=AsyncMock())
         channel = SimpleNamespace(fetch_message=AsyncMock(side_effect={1: signup_message, 555: comp_message}.get))
@@ -171,9 +180,6 @@ class RaidDraftFlowTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(comp["status_buckets"]["sign"][0][1]["role"], "Tank")
         self.assertEqual(records["2"]["users"][user_id]["role"], "Melee")
         self.assertEqual(load_characters(guild_id)[user_id][0]["role"], "Melee")
-        attendance = load_attendance(guild_id)["1"]["players"][user_id]
-        self.assertTrue(attendance["manual_override"])
-        self.assertEqual((attendance["role"], attendance["attendance_status"]), ("Tank", "late"))
         self.assertEqual(build_next_recurring_signup(records["1"], now)["users"], {})
         signup_message.edit.assert_awaited_once()
         comp_message.edit.assert_awaited_once()

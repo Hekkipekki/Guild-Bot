@@ -5,6 +5,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from data.scheduling_store import get_absent_players, get_panel, load_scheduling, scheduling_panel_id
+from services.guild.raid_team_service import OPEN_RAID_TEAM_ID
 
 
 SWEDEN_TZ = ZoneInfo("Europe/Stockholm")
@@ -62,7 +63,7 @@ def _build_signup_absence_entry(absence: dict) -> dict:
 
 def apply_scheduled_absences_to_signup(signup: dict) -> int:
     guild_id = signup.get("guild_id")
-    if guild_id in (None, "", 0):
+    if guild_id in (None, "", 0) or signup.get("raid_team_id") == OPEN_RAID_TEAM_ID:
         return 0
 
     raid_date = _get_signup_raid_date(signup)

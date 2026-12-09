@@ -6,13 +6,12 @@ import discord
 
 from bot import _refresh_existing_raid_controls
 from services.comp.comp_description import DEFAULT_COMP_DESCRIPTION
-from services.comp.comp_message_service import _apply_signup_metadata_to_comp_data
+from services.comp.comp_message_service import _apply_signup_metadata_to_comp_data, build_posted_comp_message
 from services.comp.roster_comp_service import analyze_roster_comp
 from views.raid_builder.raid_builder_helpers import raid_description
 from views.signup.comp.comp_bench_view import BenchSelect, CompBenchView
 from views.signup.comp.comp_choice_view import CompChoiceView
-from views.signup.comp.comp_message_view import CompControlButton, CompMessageView
-from views.signup.comp.signup_comp_button import PostedCompPreviewButton
+from views.signup.comp.comp_message_view import CompControlButton
 from views.signup.main.main_signup_view import SignupView
 from views.signup.raid_control.raid_control_button import RaidControlButton
 from views.signup.raid_control.raid_control_components import RaidControlActionSelect, RaidControlPlayerSelect
@@ -22,18 +21,36 @@ from views.signup.raid_control.raid_control_view import RaidControlView
 
 
 class RaidControlLayoutTests(unittest.IsolatedAsyncioTestCase):
-    async def test_posted_comp_has_preview_and_cog_but_signup_has_no_comp(self):
+    async def test_posted_comp_has_link_and_cog_but_signup_has_no_comp(self):
         signup = SignupView("123")
-        self.assertEqual([len(row["components"]) for row in signup.to_components()], [1, 4, 1])
-        self.assertFalse(any(isinstance(item, PostedCompPreviewButton) for item in signup.children))
+        self.assertEqual([len(row["components"]) for row in signup.to_components()], [1, 5])
+        self.assertFalse(any(getattr(item, "label", None) == "Comp" for item in signup.children))
         cog = next(item for item in signup.children if isinstance(item, RaidControlButton))
+        self.assertEqual(cog.row, signup.children[-2].row)
         self.assertIsNone(cog.label)
-        comp = CompMessageView("123")
-        preview, control = comp.children
-        self.assertEqual(preview.label, "Comp")
+        player = {"class": "Druid", "spec": "Balance", "name": "Player", "role": "Ranged"}
+        embed, comp = build_posted_comp_message("123", {
+            "raid_type": "barrow_deeps", "group_1": [("1", player)],
+        })
+        link, control = comp.children
+        self.assertEqual(link.label, "Comp")
+        self.assertEqual(link.style, discord.ButtonStyle.link)
+        self.assertIn("raidforge-forever.netlify.app/#comp=", link.url)
+        self.assertNotIn(link.url, embed.description or "")
         self.assertIsInstance(control, CompControlButton)
         self.assertIsNone(control.label)
-        self.assertEqual(preview.row, control.row)
+        self.assertEqual(link.row, control.row)
+
+    async def test_long_comp_link_is_visible_on_the_posted_embed(self):
+        long_url = "https://raidforge-forever.netlify.app/#comp=" + "a" * 900
+        with patch("services.comp.comp_message_service.build_raidforge_comp_url", return_value=long_url):
+            embed, view = build_posted_comp_message("123", {
+                "raid_type": "onyxias_lair", "description": "x" * 4096,
+            })
+        self.assertEqual(len(view.children), 1)
+        self.assertIn(f"]({long_url})", embed.description)
+        self.assertLessEqual(len(embed.description), 4096)
+        self.assertLessEqual(len(embed), 6000)
 
     async def test_cog_routes_members_to_personal_controls_and_admins_to_private_raid_control(self):
         cog = RaidControlButton("123")
@@ -92,18 +109,26 @@ class RaidControlLayoutTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_restart_moves_controls_on_existing_messages_without_rewriting_content(self):
         signup = SimpleNamespace(components=[], edit=AsyncMock())
-        comp_view = CompMessageView("11")
+        comp_view = discord.ui.View()
+        comp_view.add_item(discord.ui.Button(label="Comp", custom_id="signup_comp:11"))
         comp = SimpleNamespace(
             components=[SimpleNamespace(to_dict=lambda row=row: row) for row in comp_view.to_components()],
+            embeds=[],
             edit=AsyncMock(),
         )
         channel = SimpleNamespace(fetch_message=AsyncMock(side_effect={11: signup, 22: comp}.get))
         guild = SimpleNamespace(get_channel_or_thread=Mock(return_value=channel))
+        player = {"class": "Druid", "spec": "Balance", "name": "Player", "role": "Ranged"}
         with patch("bot.bot.get_guild", return_value=guild):
-            await _refresh_existing_raid_controls({"11": {"guild_id": 1, "channel_id": 2, "comp_message_id": 22}})
+            await _refresh_existing_raid_controls({"11": {
+                "guild_id": 1, "channel_id": 2, "comp_message_id": 22,
+                "last_comp_data": {"raid_type": "barrow_deeps", "group_1": [("44", player)]},
+            }})
         signup.edit.assert_awaited_once()
         self.assertEqual(set(signup.edit.call_args.kwargs), {"view"})
-        comp.edit.assert_not_called()
+        comp.edit.assert_awaited_once()
+        self.assertNotIn("content", comp.edit.call_args.kwargs)
+        self.assertEqual(comp.edit.call_args.kwargs["view"].children[0].style, discord.ButtonStyle.link)
 
     async def test_build_comp_supports_composition_choice_and_bench_selection(self):
         healer = {"name": "Player", "class": "Druid", "spec": "RestorationDruid", "role": "Healer"}

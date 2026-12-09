@@ -9,7 +9,6 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from cogs.signup import SignupCommands
-from data.attendance_store import load_attendance, save_attendance
 from data.signup_store import load_signups, save_signups
 from services.comp.comp_control_service import cancel_posted_comp
 from services.comp.raidforge_export import build_raidforge_comp_url
@@ -23,20 +22,15 @@ class RaidMessagePolishTests(unittest.IsolatedAsyncioTestCase):
         directory = self.enterContext(TemporaryDirectory())
         self.enterContext(patch("data.guild_data.GUILDS_ROOT", Path(directory)))
 
-    async def test_nuke_removes_only_deleted_records_and_keeps_completed_attendance(self):
+    async def test_nuke_removes_only_deleted_records(self):
         future = int(time.time()) + 1800
         signup = {"channel_id": 45, "start_ts": future, "guild_id": 123}
         save_signups({
             "11": {**signup, "comp_message_id": 12},
             "21": {**signup, "start_ts": 1000, "comp_message_id": 22},
             "31": {**signup, "comp_message_id": 32, "last_comp_data": {"group_1": []},
-                   "attendance_snapshot_created": True, "reminders_disabled_reason": "comp_posted"},
+                   "reminders_disabled_reason": "comp_posted"},
             "41": {**signup, "channel_id": 65},
-        }, 123)
-        save_attendance({
-            "11": {"channel_id": 45, "comp_message_id": 12},
-            "21": {"channel_id": 45, "comp_message_id": 22, "players": {"555": {"attendance_status": "attending"}}},
-            "31": {"channel_id": 45, "comp_message_id": 32},
         }, 123)
         ctx = SimpleNamespace(
             guild=SimpleNamespace(id=123),
@@ -52,25 +46,19 @@ class RaidMessagePolishTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(signups["31"]["comp_message_id"])
         self.assertNotIn("last_comp_data", signups["31"])
         self.assertNotIn("reminders_disabled_reason", signups["31"])
-        attendance = load_attendance(123)
-        self.assertEqual(set(attendance), {"21"})
-        self.assertIsNone(attendance["21"]["comp_message_id"])
-        self.assertEqual(attendance["21"]["players"]["555"]["attendance_status"], "attending")
 
     async def test_manual_deletion_and_cancel_comp_write_last_empty_record(self):
         save_signups({"1": {"channel_id": 45, "guild_id": 123}}, 123)
         await SignupCommands(None).on_raw_message_delete(SimpleNamespace(guild_id=123, channel_id=45, message_id=1))
         self.assertEqual(load_signups(123), {})
         save_signups({"2": {"channel_id": 45, "comp_message_id": 9, "guild_id": 123}}, 123)
-        save_attendance({"2": {"channel_id": 45, "comp_message_id": 9}}, 123)
         message = SimpleNamespace(delete=AsyncMock())
         channel = SimpleNamespace(guild=SimpleNamespace(id=123), fetch_message=AsyncMock(return_value=message))
         ok, reason = await cancel_posted_comp(channel=channel, raid_id=2)
         self.assertTrue(ok, reason)
-        self.assertEqual(load_attendance(123), {})
         self.assertIsNone(load_signups(123)["2"]["comp_message_id"])
         reconcile_deleted_raid_messages(123, 45, [9])
-        self.assertEqual(load_attendance(123), {})
+        self.assertIsNone(load_signups(123)["2"]["comp_message_id"])
 
     async def test_reply_template_preserves_real_signups(self):
         save_signups({

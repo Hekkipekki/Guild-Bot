@@ -6,7 +6,6 @@ import discord
 from discord.ext import commands, tasks
 
 from data.signup_store import load_signups, remove_signup_by_message_id
-from services.attendance.attendance_service import sync_attendance_from_comp
 from services.raid.raid_lifecycle_service import (
     build_next_recurring_signup,
     is_recurring_signup,
@@ -89,27 +88,6 @@ async def _delete_old_raid_messages(bot, raid_id: str, signup: dict) -> None:
     await _delete_message_if_exists(channel, signup.get("signed_reminder_message_id"))
 
 
-def _sync_attendance_snapshot_if_possible(raid_id: str, signup: dict) -> None:
-    last_comp_data = signup.get("last_comp_data")
-    comp_message_id = signup.get("comp_message_id")
-
-    if not last_comp_data or not comp_message_id:
-        return
-
-    try:
-        sync_attendance_from_comp(
-            raid_id=raid_id,
-            guild_id=signup.get("guild_id"),
-            channel_id=signup.get("channel_id"),
-            comp_message_id=comp_message_id,
-            comp_data=last_comp_data,
-            actor_user_id=None,
-        )
-
-    except Exception as e:
-        print(f"[Lifecycle] Attendance sync failed before cleanup for raid {raid_id}: {e}")
-
-
 async def _post_next_recurring_signup(bot, raid_id: str, signup: dict, now_ts: int) -> bool:
     guild, channel = await _resolve_signup_channel(bot, signup)
     # Setup can remove the team while Discord is resolving the channel.
@@ -153,8 +131,6 @@ class RaidLifecycleCog(commands.Cog):
                 continue
 
             print(f"[Lifecycle] Processing expired raid {raid_id}: {signup.get('title')}")
-
-            _sync_attendance_snapshot_if_possible(raid_id, signup)
 
             if is_recurring_signup(signup):
                 if not await _post_next_recurring_signup(self.bot, raid_id, signup, now_ts):

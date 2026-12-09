@@ -10,7 +10,6 @@ GUILDS_ROOT = DATA_ROOT / "guilds"
 DEFAULT_GUILD_FILES = {
     "guild_settings.json": {},
     "signups.json": {},
-    "attendance.json": {},
     "characters.json": {},
     "raid_templates.json": {},
 }

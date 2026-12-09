@@ -25,14 +25,14 @@ def _normalize_signups_data(data: dict | object) -> dict[str, dict[str, Any]]:
 
     for message_id, signup in data.items():
         if isinstance(signup, dict):
+            signup = dict(signup)
+            signup.pop("attendance_snapshot_created", None)
+            signup.pop("attendance_record_id", None)
             users = signup.get("users")
             if isinstance(users, dict):
-                signup = {
-                    **signup,
-                    "users": {
-                        user_id: normalize_player_spec(entry) if isinstance(entry, dict) else entry
-                        for user_id, entry in users.items()
-                    },
+                signup["users"] = {
+                    user_id: normalize_player_spec(entry) if isinstance(entry, dict) else entry
+                    for user_id, entry in users.items()
                 }
             normalized[str(message_id)] = signup
 

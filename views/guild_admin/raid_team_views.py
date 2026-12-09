@@ -112,7 +112,7 @@ class RaidTeamRemovalPicker(RaidTeamPicker):
             interaction,
             content=(
                 f"Remove **{name}**? Its scheduling panel and future recurring posts will stop. "
-                "Existing signups and attendance history will be kept."
+            "Existing signups will be kept."
             ),
             view=ConfirmRaidTeamRemovalView(team_id),
         )

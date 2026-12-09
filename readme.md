@@ -5,7 +5,6 @@ Modern Discord raid management bot built for World of Warcraft guilds.
 Guild Bot focuses on:
 - Raid signups
 - Raid compositions
-- Attendance tracking
 - Recurring raids
 - Reminders
 - Raid addon links
@@ -32,13 +31,6 @@ Guild Bot focuses on:
 ## Raid Composition
 - Drag-style raid composition builder
 - Group 1 / Group 2 / Bench support
-- Attendance snapshot integration
-
-## Attendance System
-- Attendance reports based on posted raid compositions
-- Automatic attendance snapshots from comps
-- Attendance editing tools
-- Visual attendance heatmap generation
 
 ## Raid Resources
 - Persistent addon links with per-server visibility settings
@@ -54,8 +46,6 @@ Guild Bot focuses on:
 
 - Python
 - discord.py
-- Pillow
-- Matplotlib
 - JSON persistence
 
 ---
@@ -137,7 +127,6 @@ If checkout stops because an untracked file would be overwritten, move the liste
 | Command | Description |
 |---|---|
 | `/raid` | Create raid signup |
-| `/attendance` | Generate attendance report |
 | `/setup` | Configure guild settings |
 
 ---

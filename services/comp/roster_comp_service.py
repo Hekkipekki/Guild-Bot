@@ -32,8 +32,7 @@ def _split_players(users: dict) -> dict[str, list[tuple[str, dict]]]:
 
     Important:
     - Only `sign` is used to build the actual raid comp.
-    - The other buckets are preserved so the posted comp snapshot
-      contains enough information for future attendance automation.
+    - The other buckets are displayed on the posted comp.
     """
     buckets = _empty_status_buckets()
 

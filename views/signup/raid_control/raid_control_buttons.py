@@ -7,8 +7,6 @@ from utils.panel_helpers import safe_panel_edit
 
 from views.ui_style import get_button_style
 
-from views.signup.raid_control.attendance_view import AttendanceView
-
 from views.signup.raid_control.raid_control_comp import (
     handle_post_comp,
 )
@@ -20,25 +18,6 @@ from views.signup.raid_control.raid_control_cancel import (
 from views.signup.settings.raid_settings_view import (
     RaidSettingsView,
 )
-
-
-class OpenAttendanceButton(discord.ui.Button):
-    def __init__(self, raid_id: str):
-        super().__init__(
-            label="Attendance",
-            emoji=parse_button_emoji("attendance"),
-            style=get_button_style("raid_control.attendance"),
-            row=2,
-        )
-
-        self.raid_id = str(raid_id)
-
-    async def callback(self, interaction: discord.Interaction):
-        await safe_panel_edit(
-            interaction,
-            content="Attendance control panel",
-            view=AttendanceView(self.raid_id),
-        )
 
 
 class OpenRaidSettingsButton(discord.ui.Button):

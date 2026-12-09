@@ -43,9 +43,15 @@ def _add_status_section(
     )
 
 
-def build_comp_embed(comp_data: dict) -> discord.Embed:
+def build_comp_embed(comp_data: dict, *, raidforge_url: str | None = None) -> discord.Embed:
     title = comp_data.get("title", "Raid Comp")
-    description = comp_data.get("description", "")
+    description = comp_data.get("description") or ""
+    if raidforge_url:
+        link = f"[Comp · Open in Raid Forge]({raidforge_url})"
+        remaining = 4096 - len(link) - 2
+        if len(description) > remaining:
+            description = description[:remaining - 1].rstrip() + "…"
+        description = f"{description}\n\n{link}" if description else link
     leader = comp_data.get("leader", "")
     start_ts = comp_data.get("start_ts")
 

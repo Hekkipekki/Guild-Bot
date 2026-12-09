@@ -1,6 +1,6 @@
 import discord
 
-from services.guild.raid_team_service import OPEN_RAID_TEAM_ID, OPEN_RAID_TEAM_NAME, get_raid_teams
+from services.guild.raid_team_service import OPEN_RAID_TEAM_ID, get_raid_teams
 from utils.panel_helpers import send_panel_error
 from utils.ui_timing import RAID_BUILDER_PANEL_AUTO_DELETE_SECONDS
 from views.raid_builder.raid_builder_helpers import RaidDraft
@@ -14,7 +14,8 @@ class SignupRaidTeamView(RaidTeamPicker):
         self.editing = editing
         selected_id = draft.data.get("raid_team_id")
         options = [discord.SelectOption(
-            label=OPEN_RAID_TEAM_NAME, value=OPEN_RAID_TEAM_ID, description="No expected roster",
+            label="No Raid Team (Open Signup)", value=OPEN_RAID_TEAM_ID,
+            description="Anyone can sign up. No player reminders.",
             default=selected_id == OPEN_RAID_TEAM_ID,
         )]
         options.extend(raid_team_options(get_raid_teams(draft.guild_id), selected_id))
