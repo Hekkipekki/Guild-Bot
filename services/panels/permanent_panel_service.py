@@ -23,6 +23,17 @@ class PermanentPanelDefinition:
     build_payload: PanelPayloadBuilder
     prepare: PanelPrepareHook | None = None
     suppress_embeds: bool = False
+    pin: bool = False
+
+
+async def _panel_result(message: discord.Message, definition: PermanentPanelDefinition, verb: str) -> tuple[bool, str]:
+    warning = ""
+    if definition.pin and not message.pinned:
+        try:
+            await message.pin(reason="Guild profession directory")
+        except discord.HTTPException:
+            warning = " The bot could not pin this message. Check its Pin Messages permission."
+    return True, f"{definition.label} panel {verb}.{warning}"
 
 
 def _candidate_message_ids(values: Iterable[int | str | None]) -> list[int]:
@@ -86,7 +97,7 @@ async def ensure_permanent_panel(
             message = await channel.fetch_message(message_id)
             await message.edit(**edit_payload)
             definition.set_message_id(guild.id, message.id)
-            return True, f"{definition.label} panel updated."
+            return await _panel_result(message, definition, "updated")
         except discord.NotFound:
             continue
         except discord.Forbidden:
@@ -101,7 +112,7 @@ async def ensure_permanent_panel(
     try:
         message = await channel.send(**send_payload)
         definition.set_message_id(guild.id, message.id)
-        return True, f"{definition.label} panel posted."
+        return await _panel_result(message, definition, "posted")
     except discord.Forbidden:
         return False, f"Failed to post {definition.label} panel: missing permissions."
     except discord.HTTPException as exc:

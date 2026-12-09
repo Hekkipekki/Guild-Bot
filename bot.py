@@ -12,6 +12,8 @@ from services.comp.comp_message_service import build_posted_comp_message
 from services.guild.guild_settings_service import sync_guild_identity
 from services.panels.panel_registry import get_permanent_panels
 from services.panels.permanent_panel_service import ensure_permanent_panel
+from services.professions.profession_service import PANEL_NAMES
+from views.professions.profession_view import ProfessionPublicView
 from views.signup.comp.comp_message_view import CompMessageView
 from views.signup_views import SignupView
 
@@ -42,6 +44,8 @@ def _register_persistent_views() -> dict | None:
         return
 
     signups = load_signups()
+    for key in PANEL_NAMES:
+        bot.add_view(ProfessionPublicView(key))
 
     for message_id in signups.keys():
         try:

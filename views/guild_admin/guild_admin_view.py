@@ -8,6 +8,7 @@ from views.guild_admin.guild_admin_manage_views import (
 )
 from views.guild_admin.setup_validation_view import open_setup_validation
 from views.guild_admin.raid_team_views import open_raid_teams
+from views.guild_admin.profession_setup_view import open_profession_setup, require_server_admin
 from views.guild_admin.setup_panel import edit_setup_panel
 
 
@@ -64,6 +65,15 @@ class ValidateSetupButton(discord.ui.Button):
         await open_setup_validation(interaction)
 
 
+class ProfessionsSetupButton(discord.ui.Button):
+    def __init__(self):
+        super().__init__(label="Professions", style=discord.ButtonStyle.secondary, row=0)
+
+    async def callback(self, interaction: discord.Interaction):
+        if await require_server_admin(interaction):
+            await open_profession_setup(interaction)
+
+
 class CloseSetupButton(discord.ui.Button):
     def __init__(self):
         super().__init__(
@@ -88,6 +98,7 @@ class GuildSetupView(discord.ui.View):
 
         self.add_item(RaidAdminsSetupButton())
         self.add_item(RaidTeamSetupButton())
+        self.add_item(ProfessionsSetupButton())
         self.add_item(SchedulingSetupButton())
         self.add_item(ValidateSetupButton())
         self.add_item(CloseSetupButton())

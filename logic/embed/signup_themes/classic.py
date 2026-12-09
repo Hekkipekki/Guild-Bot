@@ -5,7 +5,7 @@ import discord
 from logic.embed.player_formatting import format_player_line, format_unassigned_player
 from logic.embed.raid_embed_limits import field_chunks
 from logic.embed.summary_helpers import build_time_fields, get_summary_icons, signup_count_text
-from logic.player_specializations import spec_roles
+from logic.player_specializations import canonical_spec, spec_roles
 from logic.roster_builder import rebuild_roster
 from logic.unassigned import get_unassigned_players
 
@@ -16,7 +16,9 @@ OTHER_STATUSES = (("Late", "late"), ("Tentative", "tentative"), ("Bench", "bench
 
 def _player_lines(players: list[tuple[str, dict]], numbers: dict[str, int]) -> list[str]:
     grouped = sorted(players, key=lambda member: (
-        (member[1].get("class") or "~").casefold(), numbers[member[0]],
+        (member[1].get("class") or "~").casefold(),
+        canonical_spec(member[1].get("spec") or "~").casefold(),
+        numbers[member[0]],
     ))
     return [
         format_player_line(user_id, info, signup_number=numbers[user_id])
@@ -104,7 +106,6 @@ def build_classic_signup_embed(title: str, description: str, signup: dict) -> di
     for label, value in zip(("Date", "Time", "Countdown"), time_values):
         embed.add_field(name=label, value=value, inline=True)
 
-    embed.add_field(name="Signed Players", value=BLANK, inline=False)
     _add_roster_columns(embed, roles, icons, numbers, space_after=bool(status_groups))
 
     for label, key, entries in status_groups:

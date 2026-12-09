@@ -86,8 +86,8 @@ class RaidTypeTests(unittest.TestCase):
                     users[str(index)] = {"name": f"Ranged {index}", "role": "Ranged", "status": "sign"}
                 users["99"] = {"name": "AwayOne", "status": "absence"}
                 embed = build_signup_embed("Raid", "", {"raid_type": raid_type, "users": users})
-                tank, melee, ranged = embed.fields[7:10]
-                self.assertEqual(embed.fields[6].name, "Signed Players")
+                tank, melee, ranged = embed.fields[6:9]
+                self.assertNotIn("Signed Players", [field.name for field in embed.fields])
                 self.assertIn("__Tank__ (1)", tank.name)
                 self.assertIn("__Healer__ (1)", tank.value)
                 self.assertLess(tank.value.index("TankOne"), tank.value.index("HealerOne"))
@@ -100,21 +100,24 @@ class RaidTypeTests(unittest.TestCase):
 
     def test_class_groups_keep_global_signup_numbers_when_status_changes(self):
         users = {
-            "99": {"status": "sign", "role": "Ranged", "class": "Warlock", "name": "WarlockOne", "timestamp": 1},
+            "99": {"status": "sign", "role": "Ranged", "class": "Warlock", "spec": "Demonology", "name": "WarlockOne", "timestamp": 1},
             "21": {"status": "sign", "role": "Ranged", "class": "Mage", "name": "MageOne", "timestamp": 2},
-            "87": {"status": "sign", "role": "Ranged", "class": "Warlock", "name": "WarlockTwo", "timestamp": 3},
+            "87": {"status": "sign", "role": "Ranged", "class": "Warlock", "spec": "Affliction", "name": "WarlockTwo", "timestamp": 3},
             "47": {"status": "late", "role": "Tank", "class": "Druid", "name": "TankOne", "timestamp": 4},
+            "16": {"status": "sign", "role": "Ranged", "class": "Warlock", "spec": "Demonology", "name": "WarlockThree", "timestamp": 5},
         }
         signup = {"raid_type": "barrow_deeps", "users": users}
         embed = build_signup_embed("Raid", "", signup)
-        self.assertEqual(embed.fields[9].value.splitlines(), [
-            "`2` MageOne", "`1` WarlockOne", "`3` WarlockTwo", "\u200b",
-        ])
+        ranged = embed.fields[8].value.splitlines()
+        self.assertTrue(ranged[0].endswith("`2` MageOne"))
+        self.assertTrue(ranged[1].endswith("`3` WarlockTwo"))
+        self.assertTrue(ranged[2].endswith("`1` WarlockOne"))
+        self.assertTrue(ranged[3].endswith("`5` WarlockThree"))
         self.assertEqual(embed.fields[-1].value, "`4` TankOne")
 
         users["99"].update(status="late", timestamp=5)
         embed = build_signup_embed("Raid", "", signup)
-        self.assertEqual(embed.fields[9].value.splitlines()[:2], ["`2` MageOne", "`3` WarlockTwo"])
+        self.assertTrue(embed.fields[8].value.splitlines()[1].endswith("`3` WarlockTwo"))
         self.assertIn("`1` WarlockOne", embed.fields[-1].value)
 
     def test_comp_displays_only_late_below_the_groups(self):
@@ -130,6 +133,24 @@ class RaidTypeTests(unittest.TestCase):
         self.assertTrue(embed.fields[-1].name.endswith("Late (1)"))
         self.assertEqual(embed.fields[-1].value, "RunningLate")
         self.assertEqual(len(embed.fields), 5)
+
+    def test_hunter_specs_and_warriors_stay_together_within_their_roles(self):
+        roster = [
+            ("Warrior", "Fury", "Melee", "FuryOne"),
+            ("Rogue", "Combat", "Melee", "CombatOne"),
+            ("Warrior", "Arms", "Melee", "ArmsOne"),
+            ("Hunter", "Marksmanship", "Ranged", "MarksOne"),
+            ("Hunter", "Beast Mastery", "Ranged", "BeastOne"),
+            ("Hunter", "Marksmanship", "Ranged", "MarksTwo"),
+        ]
+        users = {
+            str(index): {"class": wow_class, "spec": spec, "role": role, "name": name, "status": "sign"}
+            for index, (wow_class, spec, role, name) in enumerate(roster, 1)
+        }
+        embed = build_signup_embed("Raid", "", {"raid_type": "hyjal_summit", "users": users})
+        melee, ranged = (field.value.splitlines() for field in embed.fields[7:9])
+        self.assertEqual([line.split()[-1] for line in melee], ["CombatOne", "ArmsOne", "FuryOne"])
+        self.assertEqual([line.split()[-1] for line in ranged], ["BeastOne", "MarksOne", "MarksTwo"])
 
     @patch("services.comp.roster_comp_service.load_signups")
     def test_large_comps_fill_parties_and_bench_overflow(self, load):
