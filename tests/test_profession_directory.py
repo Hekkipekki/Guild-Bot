@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, Mock, PropertyMock, patch
 import discord
 
 from cogs.guild_admin import GuildAdminCommands
+from services.guild.guild_settings_service import add_raid_control_user, remove_raid_control_user
 from services.professions.profession_icons import sync_profession_icons
 from services.professions.profession_service import (
     CATALOG,
@@ -23,6 +24,7 @@ from services.professions.profession_service import (
 )
 from services.professions.recipe_matching import match_recipes, split_recipe_list
 from views.professions.profession_view import (
+    ProfessionMemberView,
     ProfessionPickerView,
     ProfessionPublicView,
     ProfessionRecipeView,
@@ -35,7 +37,10 @@ def _channel(first_message_id: int):
     messages = {}
 
     async def send(*args, **kwargs):
-        message = SimpleNamespace(id=first_message_id + len(messages), pinned=False, edit=AsyncMock(), delete=AsyncMock())
+        view = kwargs.get("view")
+        components = [SimpleNamespace(children=view.children)] if view else []
+        message = SimpleNamespace(id=first_message_id + len(messages), pinned=False, edit=AsyncMock(), delete=AsyncMock(),
+                                  components=components)
         message.pin = AsyncMock(side_effect=lambda **_: setattr(message, "pinned", True))
         messages[message.id] = message
         return message
@@ -45,6 +50,76 @@ def _channel(first_message_id: int):
 
 
 class ProfessionDirectoryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_admin_lists_recipes_for_a_member_from_existing_overview(self):
+        root = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch("data.guild_data.GUILDS_ROOT", Path(root)))
+        channel, messages = _channel(200)
+        guild = SimpleNamespace(id=9, get_channel=Mock(return_value=channel))
+        await configure_profession(None, guild, OVERVIEW, 20)
+        controls = messages[201]
+        controls.components[0].children = controls.components[0].children[:1]
+        self.assertEqual(await refresh_professions(None, guild, OVERVIEW), [])
+        public = controls.edit.await_args.kwargs["view"]
+        self.assertEqual([button.label for button in public.children], ["Find or List Recipes", "Admin"])
+        self.assertEqual(channel.send.await_count, 2)
+
+        admin = SimpleNamespace(id=42, guild=guild, guild_permissions=discord.Permissions.none())
+        crafter = SimpleNamespace(id=43, guild=guild, bot=False)
+        interaction = SimpleNamespace(
+            guild_id=9, guild=guild, user=admin, message=controls, client=None,
+            response=SimpleNamespace(send_message=AsyncMock(), edit_message=AsyncMock(), defer=AsyncMock(),
+                                     is_done=Mock(return_value=False)),
+            edit_original_response=AsyncMock(),
+        )
+        admin_button = public.children[1]
+        await admin_button.callback(interaction)
+        self.assertIn("Only server admins", interaction.response.send_message.await_args.args[0])
+        self.assertNotIn("view", interaction.response.send_message.await_args.kwargs)
+
+        add_raid_control_user(9, admin.id)
+        await admin_button.callback(interaction)
+        response = interaction.response.send_message.await_args.kwargs
+        self.assertTrue(response["ephemeral"])
+        member_view = response["view"]
+        self.assertIsInstance(member_view, ProfessionMemberView)
+        self.assertTrue(await member_view.interaction_check(interaction))
+        with patch.object(discord.ui.UserSelect, "values", new_callable=PropertyMock, return_value=[crafter]):
+            await member_view.select_member.callback(interaction)
+        picker = interaction.response.edit_message.await_args.kwargs["view"]
+        self.assertIn("<@43>", picker.prompt)
+        await picker.choose_profession("alchemy", interaction)
+        view = interaction.response.edit_message.await_args.kwargs["view"]
+
+        existing_recipe = "Flask of Distilled Wisdom"
+        new_recipe = "Flask of Supreme Power"
+        change_recipes(9, "alchemy", crafter.id, {existing_recipe: True})
+        await view.choose_category("Flasks", interaction)
+        self.assertIn("<@43>", view.embed().description)
+        self.assertNotIn(existing_recipe, [option.value for option in view.recipe_select.options])
+        with patch.object(discord.ui.Select, "values", new_callable=PropertyMock, return_value=[new_recipe]):
+            await view.recipe_select.callback(interaction)
+        self.assertEqual(view.pending, {new_recipe: True})
+
+        remove_raid_control_user(9, admin.id)
+        self.assertFalse(await view.interaction_check(interaction))
+        await view.save.callback(interaction)
+        self.assertEqual(load_professions(9)["recipes"]["alchemy"], {existing_recipe: ["43"]})
+
+        admin.guild_permissions = discord.Permissions(administrator=True)
+        matched_recipe = "Flask of the Titans"
+        review = RecipeMatchView(view, "flask titans", match_recipes(["flask titans"], view.recipes))
+        self.assertIn("<@43>", review.embed().description)
+        await review.use_matches.callback(interaction)
+        interaction.response.is_done.return_value = True
+        await view.save.callback(interaction)
+        self.assertEqual(load_professions(9)["recipes"]["alchemy"], {
+            existing_recipe: ["43"], new_recipe: ["43"], matched_recipe: ["43"],
+        })
+        field, = messages[200].edit.await_args.kwargs["embeds"][0].fields
+        self.assertIn(f"{new_recipe}](https://www.wowhead.com/forever/", field.value)
+        self.assertIn("<@43>", field.value)
+        self.assertEqual(messages[200].edit.await_args.kwargs["allowed_mentions"].to_dict(), {"parse": []})
+
     async def test_pins_and_updates_both_messages_from_member_claims(self):
         root = self.enterContext(TemporaryDirectory())
         self.enterContext(patch("data.guild_data.GUILDS_ROOT", Path(root)))

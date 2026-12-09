@@ -21,6 +21,7 @@ from services.professions.profession_service import (
 from services.professions.profession_icons import profession_icon
 from services.professions.recipe_matching import match_recipes
 from utils.discord_utils import delete_interaction_after
+from utils.permissions import can_manage_raid_tools
 from views.professions.recipe_match_view import RecipeListModal
 
 
@@ -28,6 +29,14 @@ PAGE_SIZE = 25
 PANEL_IDLE_SECONDS = 30
 MAX_EMBED_DESCRIPTION = 4096
 NO_PINGS = discord.AllowedMentions.none()
+ADMIN_ACCESS_REQUIRED = "Only server admins and authorized raid admins can add recipes for another member."
+
+
+async def require_recipe_admin(interaction: discord.Interaction) -> bool:
+    if can_manage_raid_tools(interaction.user):
+        return True
+    await interaction.response.send_message(tr(ADMIN_ACCESS_REQUIRED), ephemeral=True, delete_after=PANEL_IDLE_SECONDS)
+    return False
 
 
 class ProfessionPublicView(LocalizedView):
@@ -37,24 +46,42 @@ class ProfessionPublicView(LocalizedView):
         open_button = discord.ui.Button(label=tr("Find or List Recipes"), custom_id=f"professions:open:{key}")
         open_button.callback = self.open_recipes
         self.add_item(open_button)
+        admin_button = discord.ui.Button(label="Admin", custom_id=f"professions:admin:{key}")
+        admin_button.callback = self.open_admin
+        self.add_item(admin_button)
 
-    async def open_recipes(self, interaction: discord.Interaction):
+    async def check_directory(self, interaction: discord.Interaction) -> bool:
+        if interaction.guild_id is None:
+            return False
         panels = load_professions(interaction.guild_id)["panels"]
         panel = panels.get(self.key)
         message_id_key = "controls_message_id" if self.key == OVERVIEW else "message_id"
         if not panel or panel.get(message_id_key) != interaction.message.id:
             await interaction.response.send_message(tr("This profession directory has been moved or disabled."), ephemeral=True)
-            return
-        choices = available_professions(panels)
-        if not choices:
+            return False
+        if not available_professions(panels):
             await interaction.response.send_message(tr("A server admin needs to configure a profession channel first."), ephemeral=True)
+            return False
+        return True
+
+    async def open_recipes(self, interaction: discord.Interaction):
+        if not await self.check_directory(interaction):
             return
         if self.key == OVERVIEW:
             view = ProfessionPickerView(interaction.guild_id, interaction.user.id)
-            await interaction.response.send_message(tr(view.prompt), view=view, ephemeral=True, allowed_mentions=NO_PINGS)
+            await interaction.response.send_message(view.prompt, view=view, ephemeral=True, allowed_mentions=NO_PINGS)
         else:
             view = ProfessionRecipeView(interaction.guild_id, interaction.user.id, self.key)
             await interaction.response.send_message(embed=view.embed(), view=view, ephemeral=True, allowed_mentions=NO_PINGS)
+        view.reset_idle_timer(interaction)
+
+    async def open_admin(self, interaction: discord.Interaction):
+        if not await require_recipe_admin(interaction) or not await self.check_directory(interaction):
+            return
+        view = ProfessionMemberView(interaction.guild_id, interaction.user.id, self.key)
+        await interaction.response.send_message(
+            tr("Choose a Discord member to list recipes for."), view=view, ephemeral=True, allowed_mentions=NO_PINGS,
+        )
         view.reset_idle_timer(interaction)
 
 
@@ -75,16 +102,19 @@ class RecipeSearchModal(LocalizedModal, title="Search recipes"):
 
 
 class PrivateProfessionView(LocalizedView):
-    def __init__(self, guild_id: int, owner_id: int):
+    def __init__(self, guild_id: int, owner_id: int, *, admin_mode: bool = False):
         super().__init__(timeout=600)
         self.guild_id = guild_id
         self.owner_id = owner_id
+        self.admin_mode = admin_mode
         self._message_interaction: discord.Interaction | None = None
         self._idle_task: asyncio.Task | None = None
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         activate_language(interaction.guild_id)
         if interaction.user.id != self.owner_id or interaction.guild_id != self.guild_id:
+            return False
+        if self.admin_mode and not await require_recipe_admin(interaction):
             return False
         if self._idle_task is not None and self._idle_task.done():
             await interaction.response.send_message(
@@ -113,11 +143,32 @@ class PrivateProfessionView(LocalizedView):
         view.reset_idle_timer(interaction)
 
 
-class ProfessionPickerView(PrivateProfessionView):
-    prompt = "Choose a profession to find a crafter or list your recipes."
+class ProfessionMemberView(PrivateProfessionView):
+    def __init__(self, guild_id: int, owner_id: int, profession: str):
+        super().__init__(guild_id, owner_id, admin_mode=True)
+        self.profession = profession
 
-    def __init__(self, guild_id: int, owner_id: int):
-        super().__init__(guild_id, owner_id)
+    @discord.ui.select(cls=discord.ui.UserSelect, placeholder="Select a Discord member")
+    async def select_member(self, interaction: discord.Interaction, select: discord.ui.UserSelect):
+        member = select.values[0]
+        if member.bot or getattr(getattr(member, "guild", None), "id", None) != self.guild_id:
+            await interaction.response.send_message(
+                tr("Choose a member of this server who can craft recipes."), ephemeral=True, delete_after=PANEL_IDLE_SECONDS,
+            )
+            return
+        if self.profession == OVERVIEW:
+            view = ProfessionPickerView(self.guild_id, self.owner_id, crafter_id=member.id)
+            await interaction.response.edit_message(content=view.prompt, view=view, allowed_mentions=NO_PINGS)
+        else:
+            view = ProfessionRecipeView(self.guild_id, self.owner_id, self.profession, crafter_id=member.id)
+            await interaction.response.edit_message(content=None, embed=view.embed(), view=view, allowed_mentions=NO_PINGS)
+        self.switch_view(interaction, view)
+
+
+class ProfessionPickerView(PrivateProfessionView):
+    def __init__(self, guild_id: int, owner_id: int, *, crafter_id: int | None = None):
+        super().__init__(guild_id, owner_id, admin_mode=crafter_id is not None)
+        self.crafter_id = crafter_id
         for key in PROFESSION_GROUPS:
             button = discord.ui.Button(
                 label=PROFESSION_NAMES[key], emoji=profession_icon(key),
@@ -126,6 +177,12 @@ class ProfessionPickerView(PrivateProfessionView):
             button.callback = partial(self.choose_profession, key)
             self.add_item(button)
 
+    @property
+    def prompt(self) -> str:
+        if self.admin_mode:
+            return tr("Choose a profession to list recipes for {0}.", f"<@{self.crafter_id}>")
+        return tr("Choose a profession to find a crafter or list your recipes.")
+
     async def choose_profession(self, key: str, interaction: discord.Interaction):
         panels = load_professions(self.guild_id)["panels"]
         if OVERVIEW not in panels:
@@ -133,14 +190,17 @@ class ProfessionPickerView(PrivateProfessionView):
                 content=tr("This profession directory has been disabled."), view=None,
             )
             return
-        view = ProfessionRecipeView(self.guild_id, self.owner_id, key, overview=True)
+        view = ProfessionRecipeView(self.guild_id, self.owner_id, key, overview=True, crafter_id=self.crafter_id)
         await interaction.response.edit_message(content=None, embed=view.embed(), view=view, allowed_mentions=NO_PINGS)
         self.switch_view(interaction, view)
 
 
 class ProfessionRecipeView(PrivateProfessionView):
-    def __init__(self, guild_id: int, owner_id: int, profession: str, *, overview: bool = False):
-        super().__init__(guild_id, owner_id)
+    def __init__(
+        self, guild_id: int, owner_id: int, profession: str, *, overview: bool = False, crafter_id: int | None = None,
+    ):
+        super().__init__(guild_id, owner_id, admin_mode=crafter_id is not None)
+        self.crafter_id = owner_id if crafter_id is None else crafter_id
         self.profession = profession
         self.overview = overview
         self.has_categories = profession in PROFESSION_GROUPS
@@ -196,13 +256,14 @@ class ProfessionRecipeView(PrivateProfessionView):
                 self.add_item(self.back_to_professions)
         elif self.has_categories:
             self.add_item(self.back_to_categories)
-        if self.visible and self.available:
+        self.selectable = [name for name in self.visible if not self.admin_mode or not self.crafter_is_listed(name)]
+        if self.selectable:
             select = discord.ui.Select(
-                row=0, placeholder=tr("Select the recipes you can craft"),
-                min_values=0, max_values=len(self.visible),
+                row=0, placeholder=tr("Select recipes to add" if self.admin_mode else "Select the recipes you can craft"),
+                min_values=0, max_values=len(self.selectable),
                 options=[discord.SelectOption(label=name, value=name, description=tr(self.recipes[name]),
-                                              default=self.pending.get(name, str(self.owner_id) in self.contacts.get(name, [])))
-                         for name in self.visible],
+                                              default=self.pending.get(name, self.crafter_is_listed(name)))
+                         for name in self.selectable],
             )
             select.callback = self.choose_recipes
             self.recipe_select = select
@@ -219,12 +280,21 @@ class ProfessionRecipeView(PrivateProfessionView):
         for button in (self.search, self.add_by_name, self.save):
             self.add_item(button)
 
+    def crafter_is_listed(self, recipe: str) -> bool:
+        return str(self.crafter_id) in self.contacts.get(recipe, [])
+
     def embed(self, status: str = "") -> discord.Embed:
         if self.category_menu:
             lines = [tr("Choose a category or search the entire profession.")]
+        elif self.admin_mode:
+            lines = [tr("Select recipes to add, then click **Save Changes**.")]
+            if self.visible and not self.selectable:
+                lines = [tr("This member is already listed for all the recipes shown below.")]
         else:
             lines = [tr("Select the recipes you can craft, then click **Save Changes**."),
                      tr("Clear a recipe selection to remove yourself.")]
+        if self.admin_mode:
+            lines.insert(0, tr("**Crafter** · {0}", f"<@{self.crafter_id}>"))
         if self.query:
             lines.append(tr("**Search** · {0}", discord.utils.escape_markdown(self.query)))
             if self.result_count > len(self.visible):
@@ -285,15 +355,15 @@ class ProfessionRecipeView(PrivateProfessionView):
         if self.pending:
             await self.redraw(interaction, tr("Save your changes before switching professions."))
             return
-        view = ProfessionPickerView(self.guild_id, self.owner_id)
-        await interaction.response.edit_message(content=tr(view.prompt), embed=None, view=view, allowed_mentions=NO_PINGS)
+        view = ProfessionPickerView(self.guild_id, self.owner_id, crafter_id=self.crafter_id if self.admin_mode else None)
+        await interaction.response.edit_message(content=view.prompt, embed=None, view=view, allowed_mentions=NO_PINGS)
         self.switch_view(interaction, view)
 
     async def choose_recipes(self, interaction: discord.Interaction):
         selected = set(self.recipe_select.values)
-        for name in self.visible:
+        for name in self.selectable:
             will_list = name in selected
-            if will_list == (str(self.owner_id) in self.contacts.get(name, [])):
+            if will_list == self.crafter_is_listed(name):
                 self.pending.pop(name, None)
             else:
                 self.pending[name] = will_list
@@ -303,7 +373,7 @@ class ProfessionRecipeView(PrivateProfessionView):
         directory = load_professions(self.guild_id)["recipes"]
         for name in sorted(names):
             contacts = directory.get(self.recipe_professions[name], {}).get(name, [])
-            if str(self.owner_id) in contacts:
+            if str(self.crafter_id) in contacts:
                 self.pending.pop(name, None)
             else:
                 self.pending[name] = True
@@ -328,19 +398,23 @@ class ProfessionRecipeView(PrivateProfessionView):
 
     @discord.ui.button(label="Save Changes", style=discord.ButtonStyle.success, row=4)
     async def save(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.admin_mode and not await require_recipe_admin(interaction):
+            return
         await interaction.response.defer()
         changes = defaultdict(dict)
         try:
             for name, selected in self.pending.items():
-                changes[self.recipe_professions[name]][name] = selected
-            changed = change_recipe_groups(self.guild_id, self.owner_id, changes)
+                if selected or not self.admin_mode:
+                    changes[self.recipe_professions[name]][name] = selected
+            changed = change_recipe_groups(self.guild_id, self.crafter_id, changes)
         except (KeyError, ValueError):
             self.pending.clear()
             await self.redraw(interaction, tr("The profession directory changed. Select your recipes again."))
             return
         self.pending.clear()
         errors = await refresh_professions(interaction.client, interaction.guild, *changes)
-        result = tr("Saved {0} recipe change(s).", changed)
+        result = (tr("Saved {0} recipe listing(s) for {1}.", changed, f"<@{self.crafter_id}>")
+                  if self.admin_mode else tr("Saved {0} recipe change(s).", changed))
         if errors:
             result += " Some public posts could not refresh. " + " ".join(errors)
         await self.redraw(interaction, result)

@@ -752,5 +752,18 @@
   "Edit groups in RaidForge": "Redigera grupper i RaidForge",
   "No RaidForge roster is available for this comp.": "Den här raidkompositionen har ingen grupplista i RaidForge.",
   "[Open the private RaidForge editor]({0})": "[Öppna den privata redigeringsvyn i RaidForge]({0})",
-  "Move the existing players, then click Sync to Discord. This private link expires after 30 minutes.": "Flytta spelarna i grupperna och klicka sedan på Sync to Discord. Den privata länken upphör att gälla efter 30 minuter."
+  "Move the existing players, then click Sync to Discord. This private link expires after 30 minutes.": "Flytta spelarna i grupperna och klicka sedan på Sync to Discord. Den privata länken upphör att gälla efter 30 minuter.",
+  "Admin": "Admin",
+  "Only server admins and authorized raid admins can add recipes for another member.": "Bara serveradministratörer och behöriga raidadministratörer kan lägga till recept åt andra medlemmar.",
+  "Choose a Discord member to list recipes for.": "Välj en Discord-medlem att lägga till recept åt.",
+  "Select a Discord member": "Välj en Discord-medlem",
+  "Choose a member of this server who can craft recipes.": "Välj en medlem på den här servern som kan tillverka föremål.",
+  "Choose a profession to list recipes for {0}.": "Välj ett yrke för att lägga till recept åt {0}.",
+  "Select recipes to add": "Välj recept att lägga till",
+  "Select recipes to add, then click **Save Changes**.": "Välj recept att lägga till och klicka på **Spara ändringar**.",
+  "This member is already listed for all the recipes shown below.": "Medlemmen är redan listad på alla recept som visas nedan.",
+  "This member is already listed for the selected recipes.": "Medlemmen är redan listad på de valda recepten.",
+  "**Crafter** · {0}": "**Tillverkare** · {0}",
+  "Saved {0} recipe listing(s) for {1}.": "Sparade {0} receptlistningar för {1}.",
+  "Server admins and authorized raid admins can use **Admin** to add recipes for another member.": "Serveradministratörer och behöriga raidadministratörer kan använda **Admin** för att lägga till recept åt andra medlemmar."
 }

@@ -263,13 +263,18 @@ async def _refresh_profession_overview(guild, *, bump: bool = False) -> tuple[bo
             except discord.HTTPException:
                 result += tr(" The bot could not pin this message. Check its Pin Messages permission.")
         controls = None if new_messages else await _fetch_panel_message(channel, old_controls)
+        controls_view = ProfessionPublicView(OVERVIEW)
         if controls is None:
             controls = await channel.send(
                 tr("**Crafting directory**\nFind a crafter or list the recipes you can make."),
-                view=ProfessionPublicView(OVERVIEW),
+                view=controls_view,
                 allowed_mentions=mentions,
             )
             new_messages.append(controls.id)
+        elif [(button.custom_id, button.label) for row in controls.components for button in row.children] != [
+            (button.custom_id, button.label) for button in controls_view.children
+        ]:
+            await controls.edit(view=controls_view, allowed_mentions=mentions)
     except discord.HTTPException:
         if new_messages:
             await _remove_panel_messages(channel, new_messages)

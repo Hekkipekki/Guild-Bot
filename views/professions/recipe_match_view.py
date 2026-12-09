@@ -103,6 +103,8 @@ class RecipeMatchView(LocalizedView):
             tr("Check the suggestions, choose a different match, or skip a recipe. "
             "**Use Matches** adds selections from every page to the pending changes.")
         ]
+        if self.recipe_view.admin_mode:
+            lines.insert(0, tr("**Crafter** · {0}", f"<@{self.recipe_view.crafter_id}>"))
         for index in self.page_indexes():
             match = self.matches[index]
             typed = discord.utils.escape_markdown(match.typed[:100])
@@ -146,8 +148,10 @@ class RecipeMatchView(LocalizedView):
     async def use_matches(self, interaction: discord.Interaction, button: discord.ui.Button):
         selected = {name for name in self.selected if name is not None}
         self.recipe_view.stage_recipe_additions(selected)
-        status = (
-            tr("Click **Save Changes** to update your listings.")
-            if self.recipe_view.pending else tr("You're already listed for the selected recipes.")
-        )
+        if self.recipe_view.admin_mode:
+            status = (tr("Select recipes to add, then click **Save Changes**.") if self.recipe_view.pending
+                      else tr("This member is already listed for the selected recipes."))
+        else:
+            status = (tr("Click **Save Changes** to update your listings.") if self.recipe_view.pending
+                      else tr("You're already listed for the selected recipes."))
         await self.recipe_view.redraw(interaction, status)
