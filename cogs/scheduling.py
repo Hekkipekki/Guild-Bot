@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import time
 from zoneinfo import ZoneInfo
 
 import discord
 from discord.ext import commands, tasks
+from data.guild_backups import create_guild_backup
 
 from services.scheduling.scheduling_panel_service import ensure_scheduling_panel_for_guild
 from services.guild.guild_settings_service import set_scheduling_channel_id
@@ -42,6 +44,7 @@ class SchedulingCommands(commands.Cog):
 
     @tasks.loop(time=SCHEDULING_REFRESH_TIME)
     async def daily_scheduling_refresh(self):
+        await self._backup_guilds()
         for guild in self.bot.guilds:
             try:
                 ok, message = await ensure_scheduling_panel_for_guild(self.bot, guild)
@@ -55,6 +58,15 @@ class SchedulingCommands(commands.Cog):
     @daily_scheduling_refresh.before_loop
     async def before_daily_scheduling_refresh(self):
         await self.bot.wait_until_ready()
+        await self._backup_guilds()
+
+    async def _backup_guilds(self):
+        try:
+            _, count = await asyncio.to_thread(create_guild_backup)
+            if count:
+                print(f"[Guild Backup] Verified snapshot of {count} guild data files.")
+        except OSError as exc:
+            print(f"[Guild Backup] Snapshot failed: {exc}")
 
 
 async def setup(bot):

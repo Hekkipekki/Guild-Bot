@@ -1,22 +1,34 @@
 from __future__ import annotations
 
-from datetime import date
+import asyncio
 
 import discord
 
 from constants.raid_types import RAID_TYPES
-from data.scheduling_store import get_panel, get_panel_absences, load_scheduling
+from data.scheduling_store import get_panel, get_panel_absences, load_scheduling, scheduling_panel_id
+from services.guild.raid_team_service import DEFAULT_RAID_TEAM_ID
 from services.scheduling.scheduling_absence_service import remove_user_absences
 from services.scheduling.scheduling_service import (
     add_absence,
     build_absence_options,
+    can_report_for_team,
+    get_raid_dates_ahead,
     refresh_scheduling_message,
+    scheduling_teams_for_channel,
+    scheduling_today,
 )
+from services.scheduling.scheduling_signup_sync_service import sync_member_scheduling
+from utils.discord_utils import delete_interaction_after
 from utils.panel_helpers import send_panel_error
 from utils.permissions import can_manage_raid_tools
 
 
 LEGACY_CHOICE = "legacy"
+SCHEDULING_IDLE_SECONDS = 120
+
+
+def _schedule_close(interaction, delay=SCHEDULING_IDLE_SECONDS):
+    asyncio.create_task(delete_interaction_after(interaction, delay))
 
 
 def _raid_name(raid_type: str | None) -> str:
@@ -48,6 +60,11 @@ class SchedulingReasonModal(discord.ui.Modal, title="Absence reason"):
         if interaction.guild_id is None:
             await send_panel_error(interaction, "Guild not found.")
             return
+        panel = get_panel(load_scheduling(interaction.guild_id), self.panel_id) or {}
+        team_id = panel.get("raid_team_id", DEFAULT_RAID_TEAM_ID)
+        if not can_report_for_team(interaction.guild_id, team_id, interaction.user.id):
+            await send_panel_error(interaction, "You can report absences for your own raid teams.")
+            return
 
         await interaction.response.defer()
         ok = add_absence(
@@ -63,13 +80,17 @@ class SchedulingReasonModal(discord.ui.Modal, title="Absence reason"):
             await send_panel_error(interaction, "Could not save absence. Reopen the raid's dates and try again.")
             return
 
+        updated = await sync_member_scheduling(interaction.client, interaction.guild_id, team_id, interaction.user.id)
         refreshed, message = await refresh_scheduling_message(
             interaction.client, interaction.guild_id, self.panel_id,
         )
         content = f"Absence saved for **{_raid_name(self.raid_type)}**."
+        if updated:
+            content += f" Updated {updated} posted signup(s)."
         if not refreshed:
             content = f"{content}\n{message}"
         await interaction.edit_original_response(content=content, view=None)
+        _schedule_close(interaction, 10)
 
 
 class AbsenceDateSelect(discord.ui.Select):
@@ -113,11 +134,14 @@ class ConfirmAbsenceDatesButton(discord.ui.Button):
 
 
 class AbsenceRaidView(discord.ui.View):
-    def __init__(self, panel_id: str, guild_id: int, user_id: int):
+    def __init__(self, panel_id: str, guild_id: int, user_id: int, *, teams: dict | None = None):
         super().__init__(timeout=120)
         self.panel_id = panel_id
         self.guild_id = guild_id
         self.user_id = user_id
+        self.teams = teams
+        if not teams:
+            self.remove_item(self.back_to_teams)
 
         panel = get_panel(load_scheduling(guild_id), panel_id) or {}
         old_absences = get_panel_absences(panel, None)
@@ -125,7 +149,11 @@ class AbsenceRaidView(discord.ui.View):
             discord.SelectOption(label=name, value=raid_type)
             for raid_type, (name, _) in RAID_TYPES.items()
         ]
-        today_iso = date.today().isoformat()
+        team_id = panel.get("raid_team_id", DEFAULT_RAID_TEAM_ID)
+        for option in options:
+            if not get_raid_dates_ahead(guild_id, option.value, team_id=team_id):
+                option.description = "No upcoming dates"
+        today_iso = scheduling_today().isoformat()
         if any(
             isinstance(players, dict) and str(user_id) in players
             for day, players in old_absences.items()
@@ -140,17 +168,23 @@ class AbsenceRaidView(discord.ui.View):
     async def choose_raid(self, interaction: discord.Interaction):
         selected = self.raid_picker.values[0]
         raid_type = None if selected == LEGACY_CHOICE else selected
-        view = AbsenceView(self.panel_id, self.guild_id, self.user_id, raid_type)
+        view = AbsenceView(self.panel_id, self.guild_id, self.user_id, raid_type, teams=self.teams)
         await interaction.response.edit_message(content=view.prompt, view=view)
+
+    @discord.ui.button(label="Back to Teams", row=1)
+    async def back_to_teams(self, interaction: discord.Interaction, _button: discord.ui.Button):
+        await interaction.response.edit_message(content="Choose the raid team you will miss.",
+                                                view=AbsenceTeamView(self.guild_id, self.teams))
 
 
 class AbsenceView(discord.ui.View):
-    def __init__(self, panel_id: str, guild_id: int, user_id: int, raid_type: str | None):
+    def __init__(self, panel_id: str, guild_id: int, user_id: int, raid_type: str | None, *, teams: dict | None = None):
         super().__init__(timeout=120)
         self.panel_id = panel_id
         self.guild_id = guild_id
         self.user_id = user_id
         self.raid_type = raid_type
+        self.teams = teams
         self.selected_dates: list[str] = []
         self.prompt = f"**{_raid_name(raid_type)}**"
 
@@ -176,7 +210,7 @@ class AbsenceView(discord.ui.View):
     async def back(self, interaction: discord.Interaction, _button: discord.ui.Button):
         await interaction.response.edit_message(
             content="Choose the raid you will miss.",
-            view=AbsenceRaidView(self.panel_id, self.guild_id, self.user_id),
+            view=AbsenceRaidView(self.panel_id, self.guild_id, self.user_id, teams=self.teams),
         )
 
 
@@ -191,6 +225,11 @@ class ConfirmRemoveAbsencesView(discord.ui.View):
         if interaction.user.id != previous.user_id:
             await send_panel_error(interaction, "Only the person who opened this panel can remove absences.")
             return
+        panel = get_panel(load_scheduling(previous.guild_id), previous.panel_id) or {}
+        team_id = panel.get("raid_team_id", DEFAULT_RAID_TEAM_ID)
+        if not can_report_for_team(previous.guild_id, team_id, interaction.user.id):
+            await send_panel_error(interaction, "You can report absences for your own raid teams.")
+            return
 
         removed = remove_user_absences(
             previous.guild_id,
@@ -200,6 +239,7 @@ class ConfirmRemoveAbsencesView(discord.ui.View):
         )
 
         await interaction.response.defer()
+        await sync_member_scheduling(interaction.client, previous.guild_id, team_id, interaction.user.id)
         refreshed, message = await refresh_scheduling_message(
             interaction.client, previous.guild_id, previous.panel_id,
         )
@@ -207,10 +247,39 @@ class ConfirmRemoveAbsencesView(discord.ui.View):
         if not refreshed:
             content = f"{content}\n{message}"
         await interaction.edit_original_response(content=content, view=None)
+        _schedule_close(interaction, 10)
 
     @discord.ui.button(label="Cancel", style=discord.ButtonStyle.secondary)
     async def cancel(self, interaction: discord.Interaction, _button: discord.ui.Button):
         await interaction.response.edit_message(content=self.previous.prompt, view=self.previous)
+
+
+class AbsenceTeamView(discord.ui.View):
+    def __init__(self, guild_id: int, teams: dict):
+        super().__init__(timeout=SCHEDULING_IDLE_SECONDS)
+        self.guild_id = guild_id
+        self.teams = teams
+        for index in range(0, len(teams), 25):
+            options = [discord.SelectOption(label=team["name"], value=team_id)
+                       for team_id, team in list(teams.items())[index:index + 25]]
+            picker = discord.ui.Select(placeholder="Choose your raid team", options=options)
+            picker.callback = self._callback_for(picker)
+            self.add_item(picker)
+            if len(self.children) == 5:
+                break
+
+    def _callback_for(self, picker):
+        async def choose_team(interaction):
+            team_id = picker.values[0]
+            if team_id not in self.teams or not can_report_for_team(self.guild_id, team_id, interaction.user.id):
+                await send_panel_error(interaction, "You can report absences for your own raid teams.")
+                return
+            panel_id = scheduling_panel_id(self.guild_id, team_id)
+            view = AbsenceRaidView(panel_id, self.guild_id, interaction.user.id, teams=self.teams)
+            await interaction.response.edit_message(
+                content=f"**{self.teams[team_id]['name']}**\nChoose the raid you will miss.", view=view,
+            )
+        return choose_team
 
 
 class AbsentButton(discord.ui.Button):
@@ -227,11 +296,26 @@ class AbsentButton(discord.ui.Button):
             await send_panel_error(interaction, "Use your team's current Scheduling panel.")
             return
 
-        await interaction.response.send_message(
-            "Choose the raid you will miss.",
-            view=AbsenceRaidView(self.panel_id, interaction.guild_id, interaction.user.id),
-            ephemeral=True,
-        )
+        guild_id, user_id = interaction.guild_id, interaction.user.id
+        data = load_scheduling(guild_id)
+        panel = get_panel(data, self.panel_id) or {}
+        team_id = panel.get("raid_team_id", DEFAULT_RAID_TEAM_ID)
+        teams = scheduling_teams_for_channel(guild_id, int(panel["channel_id"]))
+        if team_id != DEFAULT_RAID_TEAM_ID:
+            teams = {key: team for key, team in teams.items() if key == team_id}
+        teams = {key: team for key, team in teams.items() if can_report_for_team(guild_id, key, user_id)}
+        if not teams:
+            await send_panel_error(interaction, "You are not on a raid team that uses this Scheduling panel.")
+            return
+        if len(teams) == 1:
+            team_id, team = next(iter(teams.items()))
+            content = f"**{team['name']}**\nChoose the raid you will miss."
+            view = AbsenceRaidView(scheduling_panel_id(guild_id, team_id), guild_id, user_id)
+        else:
+            content = "Choose the raid team you will miss."
+            view = AbsenceTeamView(guild_id, teams)
+        await interaction.response.send_message(content, view=view, ephemeral=True)
+        _schedule_close(interaction)
 
 
 class SchedulingControlButton(discord.ui.Button):
@@ -260,6 +344,7 @@ class SchedulingControlButton(discord.ui.Button):
             view=SchedulingControlView(self.panel_id),
             ephemeral=True,
         )
+        _schedule_close(interaction)
 
 
 class SchedulingRefreshButton(discord.ui.Button):
@@ -287,6 +372,7 @@ class SchedulingRefreshButton(discord.ui.Button):
             content=f"{message}" if ok else f"Warning: {message}",
             view=None,
         )
+        _schedule_close(interaction, 10)
 
 
 class SchedulingControlView(discord.ui.View):

@@ -38,6 +38,8 @@ def build_raidforge_comp_url(comp_data: dict) -> str | None:
         return None
 
     payload = {"v": 1, "size": len(groups) * PARTY_SIZE, "groups": groups}
+    if raid_id := comp_data.get("raid_id"):
+        payload["raid"] = str(raid_id)
     encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     compressed = base64.urlsafe_b64encode(gzip.compress(encoded, mtime=0)).decode("ascii").rstrip("=")
     return f"{RAIDFORGE_URL}#comp={compressed}"

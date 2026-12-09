@@ -50,6 +50,8 @@ def _apply_status_and_note(
     status: str,
     note: str | None = None,
 ) -> None:
+    entry.pop("source", None)
+    entry.pop("before_scheduling", None)
     entry["status"] = status
     entry["timestamp"] = time.time()
     entry.setdefault("name", "")
@@ -212,10 +214,11 @@ def set_user_spec(
         entry["display_name"] = display_name
 
     if auto_sign:
-        entry["status"] = "sign"
-        entry["note"] = ""
+        _apply_status_and_note(entry, status="sign")
     else:
         entry.pop("status", None)
+        entry.pop("source", None)
+        entry.pop("before_scheduling", None)
 
     save_signups(data)
     return True

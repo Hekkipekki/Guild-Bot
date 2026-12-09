@@ -2,6 +2,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from data.signup_store import load_signups, save_signups
+from services.scheduling.scheduling_signup_sync_service import apply_scheduled_absences_to_signup
 
 
 SWEDEN_TZ = ZoneInfo("Europe/Stockholm")
@@ -69,6 +70,7 @@ def update_raid_time_only(raid_id: int | str, new_time: str) -> tuple[bool, int 
     updated_ts = int(updated_dt.timestamp())
 
     signup["start_ts"] = updated_ts
+    apply_scheduled_absences_to_signup(signup)
     save_signups(data)
     return True, updated_ts, None
 
@@ -101,5 +103,6 @@ def update_raid_date_only(raid_id: int | str, new_date: str) -> tuple[bool, int 
     updated_ts = int(updated_dt.timestamp())
 
     signup["start_ts"] = updated_ts
+    apply_scheduled_absences_to_signup(signup)
     save_signups(data)
     return True, updated_ts, None

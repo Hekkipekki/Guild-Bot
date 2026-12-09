@@ -18,6 +18,7 @@ venv/
 
 # Runtime guild data
 data/guilds/
+data/guild-backups/
 
 # Keep data folder but ignore runtime json
 data/*_dev.json

@@ -28,7 +28,9 @@ def build_help_home_embed() -> discord.Embed:
             "⚔️ __**Raid Help**__\n"
             "*Create and manage raids*\n\n"
             "👤 __**Player Help**__\n"
-            "*How to sign up and manage your character*"
+            "*How to sign up and manage your character*\n\n"
+            "__**Professions Help**__\n"
+            "*Find a crafter or list the recipes you can make*"
         ),
     )
 
@@ -43,7 +45,8 @@ def build_setup_help_embed() -> discord.Embed:
             "Set your:\n"
             "• **Admins**\n"
             "• **Raid Teams**\n"
-            "• **Scheduling Channel**\n\n"
+            "• **Scheduling Channel**\n"
+            "• **Professions Overview channel**\n\n"
             "🚀 __**You're ready**__\n"
             "Admins can create raids using `/raid`.\n\n"
             "💡 *You can always change these settings later in the setup panel.*"
@@ -75,8 +78,8 @@ def build_raid_help_embed() -> discord.Embed:
 
             "⏰ __**Reminders**__\n"
             "The bot automatically reminds players:\n"
-            "• **Before the raid starts**\n"
-            "• **If they haven't signed up**\n\n"
+            "• **48 and 24 hours before the raid** if team members still need to sign up\n"
+            "• Open signups are excluded, and posting the comp ends reminders for that raid.\n\n"
 
             "👥 __**After posting**__\n"
             "Players sign up directly from the signup message.\n\n"
@@ -110,6 +113,8 @@ def build_player_help_embed() -> discord.Embed:
             "• **Absence**\n\n"
             "📝 __**Notes**__\n"
             "**Late**, **Tentative**, and **Absence** require a note.\n\n"
+            "__**Report a future absence**__\n"
+            "Open **Absent** in Scheduling, choose your raid and dates, then enter a reason.\n\n"
             "⚙️ __**Edit signup**__\n"
             "Use the signup panel to update:\n"
             "• **Name**\n"
@@ -117,6 +122,21 @@ def build_player_help_embed() -> discord.Embed:
             "• **Note**\n\n"
             "💡 *You can update your signup at any time.*"
         ),
+    )
+
+
+def build_professions_help_embed() -> discord.Embed:
+    return _base_embed(
+        "Professions Help",
+        "**Find a crafter**\n"
+        "Open **Find or List Recipes** below the Professions Overview. Pick a profession and browse its "
+        "categories, or use **Search Recipes** to search the whole profession. "
+        "Click a recipe in the overview to open Wowhead, or click a crafter's name to contact them.\n\n"
+        "**List your recipes**\n"
+        "Select the recipes you can craft, or paste a list using **Add by Name** and review the matches. "
+        "Click **Save Changes** to update the directory. Clear a selected recipe and save to remove yourself.\n\n"
+        "**Set up the directory**\n"
+        "Server admins can choose the overview channel under **/setup → Professions → Professions Overview**.",
     )
 
 
@@ -135,6 +155,8 @@ class HelpSectionButton(discord.ui.Button):
             embed = build_setup_help_embed()
         elif self.section == "raid":
             embed = build_raid_help_embed()
+        elif self.section == "professions":
+            embed = build_professions_help_embed()
         else:
             embed = build_player_help_embed()
 
@@ -197,6 +219,7 @@ class HelpView(discord.ui.View):
         self.add_item(HelpSectionButton("Setup Help", "setup", row=0))
         self.add_item(HelpSectionButton("Raid Help", "raid", row=0))
         self.add_item(HelpSectionButton("Player Help", "player", row=0))
+        self.add_item(HelpSectionButton("Professions Help", "professions", row=0))
 
         if current_section is not None:
             self.add_item(BackToHelpHomeButton(row=1))

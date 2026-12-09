@@ -17,6 +17,7 @@ from services.professions.profession_service import PANEL_NAMES, restore_profess
 from views.professions.profession_view import ProfessionPublicView
 from views.signup.comp.comp_message_view import CompMessageView
 from views.signup_views import SignupView
+from utils.discord_utils import extend_ephemeral_panel
 
 
 intents = discord.Intents.default()
@@ -251,6 +252,11 @@ async def on_ready():
 
     runtime_mode = "development" if config.DEV_MODE else "production"
     print(f"Logged in as {bot.user} ({runtime_mode})")
+
+
+@bot.event
+async def on_interaction(interaction: discord.Interaction):
+    extend_ephemeral_panel(interaction)
 
 
 @bot.event

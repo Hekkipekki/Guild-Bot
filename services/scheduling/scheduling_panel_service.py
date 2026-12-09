@@ -16,8 +16,10 @@ from services.guild.raid_team_service import DEFAULT_RAID_TEAM_ID, get_raid_team
 from services.panels.permanent_panel_service import PermanentPanelDefinition, ensure_permanent_panel
 from services.scheduling.scheduling_service import (
     build_scheduling_embed,
+    build_scheduling_overview,
     clear_old_absences,
     create_scheduling_panel,
+    scheduling_teams_for_channel,
     set_panel_message_id,
 )
 from views.scheduling.scheduling_message_view import SchedulingMessageView
@@ -46,13 +48,13 @@ async def _retire_scheduling_message(guild: discord.Guild, panel: dict) -> None:
 async def deactivate_team_scheduling_panel(guild: discord.Guild, team_id: str) -> None:
     data = load_scheduling(guild.id)
     panel = get_panel(data, scheduling_panel_id(guild.id, team_id))
-    if not panel or not panel.get("message_id"):
-        return
-
-    previous = dict(panel)
-    panel.update(channel_id=None, message_id=None)
-    save_scheduling(guild.id, data)
-    await _retire_scheduling_message(guild, previous)
+    if panel:
+        previous = dict(panel)
+        panel.update(channel_id=None, message_id=None)
+        save_scheduling(guild.id, data)
+        await _retire_scheduling_message(guild, previous)
+    if get_team_scheduling_channel_id(guild.id, DEFAULT_RAID_TEAM_ID):
+        await ensure_permanent_panel(None, guild, SCHEDULING_PANEL)
 
 
 def _scheduling_definition(team_id: str, team_name: str = "") -> PermanentPanelDefinition:
@@ -83,12 +85,26 @@ def _scheduling_definition(team_id: str, team_name: str = "") -> PermanentPanelD
             raise ValueError("This raid team has been removed.")
         create_scheduling_panel(guild.id, channel.id, team_id)
         clear_old_absences(guild.id, panel_id)
+        if is_default:
+            for other_id in scheduling_teams_for_channel(guild.id, channel.id):
+                if other_id == DEFAULT_RAID_TEAM_ID:
+                    continue
+                other_panel_id = scheduling_panel_id(guild.id, other_id)
+                previous = get_panel(load_scheduling(guild.id), other_panel_id)
+                if previous and previous.get("message_id"):
+                    create_scheduling_panel(guild.id, channel.id, other_id)
+                    set_panel_message_id(guild.id, other_panel_id, None)
+                    await _retire_scheduling_message(guild, previous)
+                else:
+                    create_scheduling_panel(guild.id, channel.id, other_id)
+                clear_old_absences(guild.id, other_panel_id)
 
     def build_payload(guild: discord.Guild) -> dict:
         panel_id = scheduling_panel_id(guild.id, team_id)
         return {
             "content": None,
-            "embed": build_scheduling_embed(guild.id, panel_id),
+            "embed": (build_scheduling_overview(guild.id, get_team_scheduling_channel_id(guild.id, team_id))
+                      if is_default else build_scheduling_embed(guild.id, panel_id)),
             "view": SchedulingMessageView(panel_id),
         }
 
@@ -112,6 +128,7 @@ def get_team_scheduling_panels(guild_id: int) -> list[PermanentPanelDefinition]:
         _scheduling_definition(team_id, team["name"])
         for team_id, team in get_raid_teams(guild_id).items()
         if team_id != DEFAULT_RAID_TEAM_ID
+        and get_team_scheduling_channel_id(guild_id, team_id) != get_team_scheduling_channel_id(guild_id, DEFAULT_RAID_TEAM_ID)
         and (
             any(get_raid_weekdays_by_type(guild_id, team_id).values())
             or get_team_scheduling_channel_override(guild_id, team_id)
@@ -128,6 +145,9 @@ async def ensure_scheduling_panel_for_team(
         return False, "This raid team could not be found."
 
     definition = _scheduling_definition(team_id, team["name"])
+    channel_id = definition.get_channel_id(guild.id)
+    if channel_id and channel_id == SCHEDULING_PANEL.get_channel_id(guild.id):
+        return await ensure_permanent_panel(bot, guild, SCHEDULING_PANEL)
     if definition.get_channel_id(guild.id) is None:
         data = load_scheduling(guild.id)
         panel = get_panel(data, scheduling_panel_id(guild.id, team_id))

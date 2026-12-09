@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from datetime import date
-
 from data.scheduling_store import get_panel, get_panel_absences, load_scheduling, save_scheduling
+from services.scheduling.scheduling_service import scheduling_today
 
 
 def remove_user_absences(
@@ -26,7 +25,7 @@ def remove_user_absences(
 
     absences = get_panel_absences(panel, raid_type)
     wanted_user_id = str(user_id)
-    today_iso = date.today().isoformat()
+    today_iso = scheduling_today().isoformat()
     removed = 0
 
     for date_iso in list(absences.keys()):

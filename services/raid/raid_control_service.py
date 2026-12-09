@@ -81,7 +81,10 @@ def set_player_status(raid_id: str, user_id: str, new_status: str) -> bool:
     if user_key not in users:
         return False
 
-    users[user_key]["status"] = new_status
+    entry = users[user_key]
+    entry["status"] = new_status
+    entry.pop("source", None)
+    entry.pop("before_scheduling", None)
     save_signups(data)
     return True
 

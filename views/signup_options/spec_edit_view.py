@@ -5,6 +5,7 @@ from services.signup.signup_service import update_user_spec
 from services.signup.signup_ui_service import (
     refresh_and_show_signup_options_from_channel,
 )
+from utils.panel_helpers import send_panel_error
 from .helpers import get_signup_entry
 from views.spec_select import selected_spec_and_role, spec_options
 
@@ -28,7 +29,7 @@ class EditSpecSelect(discord.ui.Select):
     async def callback(self, interaction: discord.Interaction):
         entry = get_signup_entry(self.raid_id, str(self.user_id))
         if not entry:
-            await interaction.response.send_message("Signup not found.", ephemeral=True)
+            await send_panel_error(interaction, "Signup not found.")
             return
 
         selected_spec, role = selected_spec_and_role(self.values[0])
@@ -42,10 +43,7 @@ class EditSpecSelect(discord.ui.Select):
         )
 
         if not ok:
-            await interaction.response.send_message(
-                "Could not update spec. The signup may no longer exist.",
-                ephemeral=True,
-            )
+            await send_panel_error(interaction, "Could not update spec. The signup may no longer exist.")
             return
 
         update_character_spec(
@@ -63,10 +61,7 @@ class EditSpecSelect(discord.ui.Select):
         )
 
         if not shown and not interaction.response.is_done():
-            await interaction.response.send_message(
-                "Spec updated, but failed to reopen signup options.",
-                ephemeral=True,
-            )
+            await send_panel_error(interaction, "Spec updated, but failed to reopen signup options.")
 
 
 class EditSpecView(discord.ui.View):
