@@ -7,7 +7,7 @@ import discord
 
 from constants.raid_types import PARTY_SIZE, raid_group_keys
 from data.signup_store import find_message_signup, load_signups, save_signups
-from logic.player_specializations import spec_roles
+from logic.player_specializations import normalize_player_spec, spec_roles
 from services.comp.comp_message_service import build_posted_comp_message, post_comp_message
 from services.raid.raid_message_cleanup import clear_posted_comp
 from services.signup.signup_refresh_service import refresh_signup_message_by_id
@@ -79,7 +79,7 @@ def _find_player_entry(users: dict, comp_data: dict, user_key: str) -> dict | No
     for key in PLAYER_LIST_KEYS + raid_group_keys(comp_data.get("raid_type")):
         for uid, item in _as_pair_list(comp_data.get(key, [])):
             if uid == user_key:
-                return item
+                return normalize_player_spec(item)
     return None
 
 
@@ -182,6 +182,7 @@ def get_comp_control_players(raid_id: int | str) -> list[dict]:
     comp_data = signup.get("last_comp_data") or {}
     for key in PLAYER_LIST_KEYS + raid_group_keys(comp_data.get("raid_type")):
         for user_id, entry in _as_pair_list(comp_data.get(key, [])):
+            entry = normalize_player_spec(entry)
             players_by_id.setdefault(
                 str(user_id),
                 {

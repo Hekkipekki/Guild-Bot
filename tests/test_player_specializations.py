@@ -9,6 +9,7 @@ from data.character_store import get_user_characters
 from data.signup_store import load_signups
 from logic.embed.signup_embed import build_signup_embed
 from logic.player_specializations import spec_choices
+from services.comp.comp_control_service import get_comp_control_players
 from services.raid.raid_control_service import change_player_spec
 from views.spec_select import selected_spec_and_role, spec_options
 
@@ -16,19 +17,26 @@ from views.spec_select import selected_spec_and_role, spec_options
 class PlayerSpecializationTests(unittest.TestCase):
     def test_survival_is_melee_in_new_and_existing_signups(self):
         self.assertIn(("Survival", "Melee"), spec_choices("Hunter"))
+        option = next(option for option in spec_options(spec_choices("Hunter")) if option.label == "Survival")
+        self.assertEqual(option.description, "Role: Melee DPS")
         self.assertIn(("Marksmanship", "Ranged"), spec_choices("Hunter"))
         self.assertIn(("Beast Mastery", "Ranged"), spec_choices("Hunter"))
         survival = {"name": "Survival Player", "class": "Hunter", "spec": "Survival", "role": "Ranged", "status": "sign"}
         marksman = {**survival, "name": "Marksman Player", "spec": "Marksmanship"}
         signup = {"guild_id": "1", "raid_type": "barrow_deeps", "users": {"10": survival, "20": marksman}}
+        old_comp = {"raid_type": "barrow_deeps", "group_1": [["30", survival]]}
         with tempfile.TemporaryDirectory() as temp_dir:
             guild_dir = Path(temp_dir) / "1"
             guild_dir.mkdir()
             (guild_dir / "characters.json").write_text(json.dumps({"10": [survival]}), encoding="utf-8")
-            (guild_dir / "signups.json").write_text(json.dumps({"101": signup}), encoding="utf-8")
+            (guild_dir / "signups.json").write_text(
+                json.dumps({"101": {**signup, "last_comp_data": old_comp}}), encoding="utf-8",
+            )
             with patch("data.guild_data.GUILDS_ROOT", Path(temp_dir)):
                 self.assertEqual(get_user_characters(1, 10)[0]["role"], "Melee")
                 self.assertEqual(load_signups(1)["101"]["users"]["10"]["role"], "Melee")
+                comp_player = next(player for player in get_comp_control_players("101") if player["user_id"] == "30")
+                self.assertEqual(comp_player["role"], "Melee")
 
         embed = build_signup_embed("Test Raid", "", signup)
         melee = next(field for field in embed.fields if "__Melee__" in field.name)
