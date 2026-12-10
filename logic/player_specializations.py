@@ -22,6 +22,8 @@ def canonical_spec(spec: str) -> str:
 
 def normalize_player_spec(entry: dict) -> dict:
     spec = entry.get("spec")
+    if entry.get("class") == "Hunter" and spec == "Survival" and entry.get("role") != "Melee":
+        return {**entry, "role": "Melee"}
     if entry.get("class") != "Druid" or spec not in ("Guardian", "Feral"):
         return entry
 

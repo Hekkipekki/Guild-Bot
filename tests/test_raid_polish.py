@@ -11,8 +11,8 @@ from unittest.mock import AsyncMock, patch
 from cogs.signup import SignupCommands
 from data.signup_store import load_signups, save_signups
 from services.comp.comp_control_service import cancel_posted_comp
-from services.comp.raidforge_export import build_raidforge_comp_url
-from services.comp.raidforge_sync import apply_raidforge_groups, get_admin_edit_link
+from services.comp.raidforge_export import build_raidforge_comp_url, posted_raidforge_url
+from services.comp.raidforge_sync import apply_raidforge_groups, arrange_raidforge_groups, get_admin_edit_link
 from services.raid.raid_message_cleanup import reconcile_deleted_raid_messages
 from services.signup.signup_template_service import build_fake_users
 from views.raid_builder.raid_builder_helpers import raid_description
@@ -111,6 +111,24 @@ class RaidMessagePolishTests(unittest.IsolatedAsyncioTestCase):
 
 
 class RaidPolishTests(unittest.TestCase):
+    def test_survival_exports_as_melee_and_keeps_existing_shared_comp_links(self):
+        survival = {"name": "Hunter", "class": "Hunter", "spec": "Survival", "role": "Ranged"}
+        comp = {"raid_type": "barrow_deeps", "raid_id": "1", "group_1": [["10", survival]]}
+        encoded = build_raidforge_comp_url(comp).split("#comp=")[1]
+        payload = json.loads(gzip.decompress(base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))))
+        self.assertEqual(payload["groups"][0], [["survival_hunter", "m", "Hunter"]])
+
+        legacy_link = build_raidforge_comp_url(comp, legacy_survival=True)
+        self.assertEqual(posted_raidforge_url("1", comp), legacy_link)
+        for damage_role in ("melee", "ranged"):
+            member = {"id": "survival_hunter", "name": "Hunter", "role": "dps", "damageRole": damage_role}
+            roster = {"v": 2, "size": 10, "slots": [None] * 5 + [member] + [None] * 4}
+            reordered = arrange_raidforge_groups(comp, roster)
+            self.assertEqual(reordered["group_2"], comp["group_1"])
+        reordered["raidforge_original_url"] = legacy_link
+        reordered["raidforge_synced_roster"] = build_raidforge_comp_url(reordered, legacy_survival=True)
+        self.assertEqual(posted_raidforge_url("1", reordered), legacy_link)
+
     def test_test_roster_sizes_and_status_coverage(self):
         for size in (10, 20, 40):
             with self.subTest(size=size):

@@ -68,6 +68,8 @@ def arrange_raidforge_groups(comp_data: dict, roster: dict) -> dict | None:
     for position, member in enumerate(slots):
         if member is None:
             continue
+        if member.get("id") == "survival_hunter" and member.get("damageRole") == "ranged":
+            member = {**member, "damageRole": "melee"}
         identity = tuple(member.get(field, "") for field in ("id", "name", "role", "damageRole"))
         if not all(isinstance(part, str) for part in identity) or not players.get(identity):
             return None

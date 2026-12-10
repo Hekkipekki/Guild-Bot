@@ -7,6 +7,7 @@ from logic.embed.raid_embed_limits import fit_raid_embed_fields
 from logic.embed.signup_themes.classic import build_classic_signup_embed
 from logic.embed.signup_themes.compact import build_compact_signup_embed
 from logic.embed.signup_themes.split_by_class import build_split_by_class_signup_embed
+from logic.player_specializations import normalize_player_spec
 from utils.localization import tr
 from services.comp.comp_description import automatic_signup_description, is_generated_signup_description
 
@@ -23,6 +24,8 @@ def get_signup_theme(signup: dict) -> str:
 
 
 def build_signup_embed(title: str, description: str, signup: dict) -> discord.Embed:
+    users = signup.get("users", {})
+    signup = {**signup, "users": {user_id: normalize_player_spec(entry) for user_id, entry in users.items()}}
     theme = get_signup_theme(signup)
     raid_label = raid_type_label(signup.get("raid_type"))
     team_name = signup.get("raid_team_name")

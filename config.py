@@ -84,7 +84,7 @@ CLASS_SPECS = {
     "Hunter": {
         "Beast Mastery": "Ranged",
         "Marksmanship": "Ranged",
-        "Survival": "Ranged",
+        "Survival": "Melee",
     },
     "Rogue": {
         "Assassination": "Melee",

@@ -28,7 +28,7 @@ def _export_member(player: dict) -> list[str] | None:
     return [spec_id, ROLE_CODES[role], name]
 
 
-def build_raidforge_comp_url(comp_data: dict) -> str | None:
+def build_raidforge_comp_url(comp_data: dict, *, legacy_survival: bool = False) -> str | None:
     group_keys = raid_group_keys(comp_data.get("raid_type"))
     groups = [
         [_export_member(player) for _, player in comp_data.get(key, [])[:PARTY_SIZE]]
@@ -36,6 +36,11 @@ def build_raidforge_comp_url(comp_data: dict) -> str | None:
     ]
     if not any(member for group in groups for member in group):
         return None
+    if legacy_survival:
+        for group in groups:
+            for member in group:
+                if member and member[0] == "survival_hunter":
+                    member[1] = "r"
 
     payload = {"v": 1, "size": len(groups) * PARTY_SIZE, "groups": groups}
     if raid_id := comp_data.get("raid_id"):
@@ -46,8 +51,17 @@ def build_raidforge_comp_url(comp_data: dict) -> str | None:
 
 
 def posted_raidforge_url(raid_id: str, comp_data: dict) -> str | None:
-    current_url = build_raidforge_comp_url({**comp_data, "raid_id": raid_id})
+    comp = {**comp_data, "raid_id": raid_id}
+    current_url = build_raidforge_comp_url(comp)
     original_url = comp_data.get("raidforge_original_url")
-    if original_url and comp_data.get("raidforge_synced_roster") == current_url:
-        return original_url
+    synced_roster = comp_data.get("raidforge_synced_roster")
+    if original_url and synced_roster:
+        if synced_roster == current_url or synced_roster == build_raidforge_comp_url(comp, legacy_survival=True):
+            return original_url
+    # Previously posted links are also keys for saved RaidForge layouts.
+    if any(
+        entry.get("class") == "Hunter" and entry.get("spec") == "Survival" and entry.get("role") == "Ranged"
+        for key in raid_group_keys(comp_data.get("raid_type")) for _, entry in comp_data.get(key, [])[:PARTY_SIZE]
+    ):
+        return build_raidforge_comp_url(comp, legacy_survival=True)
     return current_url
